@@ -17,6 +17,20 @@ export interface LaunchInput {
 }
 
 const EXPECTED_SUPPLY = '1000000000000000'; // 1B tokens with 6 decimals
+const EXPECTED_THRESHOLD = '10000000000'; // 10 SOL in lamports
+const EXPECTED_SQRT_PRICE = '116667453374270317';
+const EXPECTED_LIQUIDITY = '43750295283781162406906526688341';
+const DEVNET_GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+
+export async function devnetConnection(rpcUrl: string) {
+  const url = new URL(rpcUrl);
+  if (url.protocol !== 'https:') throw new Error('A secure Solana devnet RPC URL is required.');
+  const connection = new Connection(rpcUrl, 'confirmed');
+  if (await connection.getGenesisHash() !== DEVNET_GENESIS_HASH) {
+    throw new Error('The selected RPC is not connected to Solana devnet.');
+  }
+  return connection;
+}
 
 /** Read the actual devnet config before any launch signature. */
 export async function verifyConfig(connection: Connection, configAddress: string, fee: LaunchFee) {
@@ -32,6 +46,8 @@ export async function verifyConfig(connection: Connection, configAddress: string
   if (config.fixedTokenSupplyFlag !== 1) throw new Error('Token supply is not fixed.');
   if (config.preMigrationTokenSupply.toString() !== EXPECTED_SUPPLY) throw new Error('Unexpected token supply.');
   if (config.postMigrationTokenSupply.toString() !== EXPECTED_SUPPLY) throw new Error('Token supply changes at graduation.');
+  if (config.migrationQuoteThreshold.toString() !== EXPECTED_THRESHOLD) throw new Error('Unexpected graduation threshold.');
+  if (config.curve[0]?.sqrtPrice.toString() !== EXPECTED_SQRT_PRICE || config.curve[0]?.liquidity.toString() !== EXPECTED_LIQUIDITY) throw new Error('The on-chain curve does not match the Noxmint preset.');
   const locked = config.partnerPermanentLockedLiquidityPercentage + config.creatorPermanentLockedLiquidityPercentage;
   if (locked !== 100 || config.partnerLiquidityPercentage !== 0 || config.creatorLiquidityPercentage !== 0) throw new Error('Liquidity is not permanently locked.');
   if (!config.quoteMint.equals(new PublicKey('So11111111111111111111111111111111111111112'))) throw new Error('The quote asset is not wrapped SOL.');
@@ -41,9 +57,8 @@ export async function verifyConfig(connection: Connection, configAddress: string
 
 /** List only pools under Noxmint configs that pass the receipt checks. */
 export async function listVerifiedPools(rpcUrl: string, configs: Record<string, string>) {
-  if (!rpcUrl.includes('devnet')) throw new Error('Market reads are restricted to devnet.');
-  const connection = new Connection(rpcUrl, 'confirmed');
-  const pools = [] as Array<{ mint: string; pool: string; fee: LaunchFee; progress: number }>;
+  const connection = await devnetConnection(rpcUrl);
+  const pools = [] as Array<{ mint: string; pool: string; creator: string; config: string; fee: LaunchFee; progress: number }>;
   for (const fee of [2, 3, 4] as const) {
     const configAddress = configs[String(fee)];
     if (!configAddress) continue;
@@ -51,7 +66,7 @@ export async function listVerifiedPools(rpcUrl: string, configs: Record<string, 
     const found = await client.state.getPoolsByConfig(configAddress);
     for (const item of found) {
       const progress = await client.state.getPoolQuoteTokenCurveProgress(item.publicKey);
-      pools.push({ mint: item.account.poolState.baseMint.toBase58(), pool: item.publicKey.toBase58(), fee, progress });
+      pools.push({ mint: item.account.poolState.baseMint.toBase58(), pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, progress });
     }
   }
   return pools;
@@ -59,10 +74,10 @@ export async function listVerifiedPools(rpcUrl: string, configs: Record<string, 
 
 /** Build, simulate, request one wallet signature, send, and confirm a devnet launch. */
 export async function launchOnDevnet(wallet: BrowserWallet, input: LaunchInput, rpcUrl: string) {
-  if (!rpcUrl.includes('devnet')) throw new Error('Noxmint launch code is restricted to devnet.');
+  if (!input.name || new TextEncoder().encode(input.name).length > 32) throw new Error('Token name must be 1–32 UTF-8 bytes.');
   if (!/^https:\/\//.test(input.metadataUri)) throw new Error('Metadata must be served over HTTPS.');
   if (!/^[A-Z0-9]{1,10}$/.test(input.symbol)) throw new Error('Invalid token ticker.');
-  const connection = new Connection(rpcUrl, 'confirmed');
+  const connection = await devnetConnection(rpcUrl);
   const { client } = await verifyConfig(connection, input.configAddress, input.fee);
   const mint = Keypair.generate();
   const transaction = await client.creator.createPool({

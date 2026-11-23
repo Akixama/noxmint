@@ -1,5 +1,6 @@
 import '../app.js';
 import '../motion.js';
+import type { TradeQuote } from './trade';
 
 // Keep the product shell independent of SDK loading. The chain code is imported
 // only after a deliberate devnet launch action and a deployed config is found.
@@ -8,7 +9,39 @@ type ConfigFile = { network: 'devnet'; configs: Record<string, string> };
 const button = document.getElementById('deploy-button') as HTMLButtonElement;
 const status = document.getElementById('deploy-status') as HTMLParagraphElement;
 let configs: ConfigFile | null = null;
-let marketPools: Array<{ mint: string; pool: string; fee: Fee; progress: number }> = [];
+let marketPools: Array<{ mint: string; pool: string; creator: string; config: string; fee: Fee; progress: number }> = [];
+let selectedPool: (typeof marketPools)[number] | null = null;
+let acceptedQuote: TradeQuote | null = null;
+let quoteRequest = 0;
+const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || 'https://api.devnet.solana.com';
+const tradePanel = document.getElementById('trade-panel') as HTMLFormElement;
+const tradeStatus = document.getElementById('trade-status') as HTMLParagraphElement;
+const quoteButton = document.getElementById('trade-quote-button') as HTMLButtonElement;
+const tradeButton = document.getElementById('trade-submit-button') as HTMLButtonElement;
+
+function clearTradeQuote() {
+  quoteRequest++;
+  acceptedQuote = null;
+  tradeButton.disabled = true;
+  (document.getElementById('trade-quote') as HTMLDivElement).hidden = true;
+}
+
+function selectPool(pool: (typeof marketPools)[number]) {
+  selectedPool = pool;
+  clearTradeQuote();
+  tradePanel.hidden = false;
+  (document.getElementById('trade-title') as HTMLElement).textContent = `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
+  (document.getElementById('trade-pool') as HTMLParagraphElement).textContent = `${pool.fee}% fixed curve · ${pool.pool}`;
+  (document.getElementById('proof-mint') as HTMLElement).textContent = pool.mint;
+  (document.getElementById('proof-creator') as HTMLElement).textContent = pool.creator;
+  (document.getElementById('proof-config') as HTMLElement).textContent = pool.config;
+  (document.getElementById('proof-fee') as HTMLElement).textContent = `${pool.fee}% fixed · 30% creator / 70% platform`;
+  (document.getElementById('proof-progress') as HTMLElement).textContent = `${Math.round(pool.progress * 100)}% of 10 SOL graduation threshold`;
+  (document.getElementById('trade-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
+  tradeStatus.textContent = 'Trades are public on Solana devnet. Get a live quote before signing.';
+  renderMarket();
+  tradePanel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
+}
 
 function renderMarket() {
   const market = document.querySelector('.market-window') as HTMLDivElement;
@@ -21,11 +54,11 @@ function renderMarket() {
   empty.hidden = shown.length > 0;
   if (!shown.length && marketPools.length) empty.querySelector('p')!.textContent = 'No verified devnet pools match that address.';
   for (const pool of shown) {
-    const row = document.createElement('a');
-    row.className = 'market-row';
-    row.href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
-    row.target = '_blank';
-    row.rel = 'noopener noreferrer';
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `market-row${selectedPool?.pool === pool.pool ? ' selected' : ''}`;
+    row.setAttribute('aria-label', `Trade ${pool.mint} on verified ${pool.fee}% devnet curve`);
+    row.addEventListener('click', () => selectPool(pool));
     const values = [
       `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`,
       `${pool.fee}% fixed`,
@@ -40,6 +73,58 @@ function renderMarket() {
 
 document.getElementById('market-search')?.addEventListener('input', renderMarket);
 document.getElementById('market-sort')?.addEventListener('change', renderMarket);
+for (const id of ['trade-side', 'trade-amount', 'trade-slippage']) document.getElementById(id)?.addEventListener('input', clearTradeQuote);
+tradePanel.addEventListener('submit', (event) => event.preventDefault());
+
+quoteButton.addEventListener('click', async () => {
+  if (!selectedPool || !configs) return;
+  clearTradeQuote();
+  const request = quoteRequest;
+  quoteButton.disabled = true;
+  tradeStatus.textContent = 'Reading the live pool and calculating a quote…';
+  try {
+    const { quoteDevnetTrade, formatTokenAmount } = await import('./trade');
+    const side = (document.getElementById('trade-side') as HTMLSelectElement).value as 'buy' | 'sell';
+    const amount = (document.getElementById('trade-amount') as HTMLInputElement).value.trim();
+    const slippage = Number((document.getElementById('trade-slippage') as HTMLSelectElement).value);
+    const configAddress = selectedPool.config;
+    const quote = await quoteDevnetTrade(rpcUrl, selectedPool.pool, configAddress, selectedPool.fee, side, amount, slippage);
+    if (request !== quoteRequest || selectedPool.pool !== quote.pool) return;
+    acceptedQuote = quote;
+    const unit = side === 'buy' ? 'tokens' : 'SOL';
+    const decimals = side === 'buy' ? 6 : 9;
+    (document.getElementById('trade-output') as HTMLElement).textContent = `${formatTokenAmount(quote.expectedAmountOutRaw, decimals)} ${unit}`;
+    (document.getElementById('trade-minimum') as HTMLElement).textContent = `${formatTokenAmount(quote.minimumAmountOutRaw, decimals)} ${unit}`;
+    (document.getElementById('trade-quote') as HTMLDivElement).hidden = false;
+    tradeButton.disabled = false;
+    tradeStatus.textContent = 'Quote is valid for 30 seconds. Review the amount and minimum output before signing.';
+  } catch (error) {
+    tradeStatus.textContent = error instanceof Error ? error.message : 'Could not quote this trade.';
+  } finally { quoteButton.disabled = false; }
+});
+
+tradeButton.addEventListener('click', async () => {
+  const quote = acceptedQuote;
+  if (!quote) return;
+  const browserWindow = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
+  const provider = (browserWindow.phantom?.solana || browserWindow.solana) as { connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown> } | undefined;
+  if (!provider?.connect || !provider.signTransaction) { tradeStatus.textContent = 'A compatible Solana wallet extension is required to trade.'; return; }
+  tradeButton.disabled = true;
+  quoteButton.disabled = true;
+  try {
+    const { executeDevnetTrade } = await import('./trade');
+    const wallet = await provider.connect() as { publicKey: import('@solana/web3.js').PublicKey };
+    tradeStatus.textContent = 'Rechecking the quote. Your wallet will ask you to review the devnet swap.';
+    const signedWallet = { publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof executeDevnetTrade>[0];
+    const signature = await executeDevnetTrade(signedWallet, rpcUrl, quote);
+    tradeStatus.textContent = `Swap confirmed on devnet. Transaction: ${signature}`;
+    clearTradeQuote();
+    if (configs) await loadMarket(configs);
+  } catch (error) {
+    clearTradeQuote();
+    tradeStatus.textContent = error instanceof Error ? error.message : 'Devnet swap failed.';
+  } finally { quoteButton.disabled = false; }
+});
 
 async function loadConfigs() {
   try {
@@ -59,8 +144,9 @@ async function loadMarket(data: ConfigFile) {
   const count = document.getElementById('launch-count') as HTMLSpanElement;
   try {
     const { listVerifiedPools } = await import('./chain');
-    const pools = await listVerifiedPools(import.meta.env.VITE_SOLANA_RPC_URL || 'https://api.devnet.solana.com', data.configs);
+    const pools = await listVerifiedPools(rpcUrl, data.configs);
     marketPools = pools;
+    if (selectedPool && !pools.some((pool) => pool.pool === selectedPool?.pool)) { selectedPool = null; tradePanel.hidden = true; clearTradeQuote(); }
     count.textContent = `${pools.length} token${pools.length === 1 ? '' : 's'}`;
     renderMarket();
   } catch (error) {
@@ -112,7 +198,7 @@ button.addEventListener('click', async () => {
     const wallet = await provider.connect() as { publicKey: import('@solana/web3.js').PublicKey };
     const signedWallet = { publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof launchOnDevnet>[0];
     status.textContent = 'Preparing the transaction. Your wallet will ask you to review its signature.';
-    const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress }, import.meta.env.VITE_SOLANA_RPC_URL || 'https://api.devnet.solana.com');
+    const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress }, rpcUrl);
     status.textContent = `Token created and pool verified on devnet. Mint: ${result.mint}. Pool: ${result.pool}. Transaction: ${result.signature}.`;
     await loadMarket(configs);
   } catch (error) {

@@ -1,5 +1,5 @@
 import { Connection, Keypair, PublicKey, sendAndConfirmTransaction } from '@solana/web3.js';
-import { DynamicBondingCurveClient } from '@meteora-ag/dynamic-bonding-curve-sdk';
+import { DynamicBondingCurveClient, FEE_DENOMINATOR, MigrationOption, TokenAuthorityOption } from '@meteora-ag/dynamic-bonding-curve-sdk';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -14,10 +14,30 @@ const connection = new Connection(rpcUrl, 'confirmed');
 const client = new DynamicBondingCurveClient(connection, 'confirmed');
 const quoteMint = new PublicKey('So11111111111111111111111111111111111111112');
 const deploy = process.argv.includes('--deploy');
+const DEVNET_GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+const EXPECTED_SUPPLY = '1000000000000000';
+const EXPECTED_THRESHOLD = '10000000000';
+const EXPECTED_SQRT_PRICE = '116667453374270317';
+const EXPECTED_LIQUIDITY = '43750295283781162406906526688341';
+
+function assertConfig(config, fee) {
+  if (!config) throw new Error(`${fee}% config is absent on devnet.`);
+  const numerator = Math.round(fee * FEE_DENOMINATOR / 100);
+  if (!config.poolFees.baseFee.cliffFeeNumerator.eqn(numerator) || config.poolFees.baseFee.firstFactor !== 0) throw new Error(`${fee}% config has unexpected curve fees.`);
+  if (config.migratedPoolFeeBps !== fee * 100 || config.migrationOption !== MigrationOption.MET_DAMM_V2) throw new Error(`${fee}% config has unexpected graduation terms.`);
+  if (config.tokenUpdateAuthority !== TokenAuthorityOption.Immutable || config.fixedTokenSupplyFlag !== 1) throw new Error(`${fee}% config does not have immutable fixed supply.`);
+  if (config.preMigrationTokenSupply.toString() !== EXPECTED_SUPPLY || config.postMigrationTokenSupply.toString() !== EXPECTED_SUPPLY) throw new Error(`${fee}% config has unexpected supply.`);
+  if (config.migrationQuoteThreshold.toString() !== EXPECTED_THRESHOLD) throw new Error(`${fee}% config has unexpected graduation threshold.`);
+  if (config.curve[0]?.sqrtPrice.toString() !== EXPECTED_SQRT_PRICE || config.curve[0]?.liquidity.toString() !== EXPECTED_LIQUIDITY) throw new Error(`${fee}% config has an unexpected curve.`);
+  if (config.partnerLiquidityPercentage !== 0 || config.creatorLiquidityPercentage !== 0 || config.partnerPermanentLockedLiquidityPercentage + config.creatorPermanentLockedLiquidityPercentage !== 100) throw new Error(`${fee}% config does not permanently lock all liquidity.`);
+  if (!config.quoteMint.equals(quoteMint) || config.creatorTradingFeePercentage !== 30) throw new Error(`${fee}% config has unexpected quote mint or creator fee split.`);
+}
 
 async function loadOperator() {
-  try { return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(await readFile(operatorPath, 'utf8')))); }
-  catch {
+  let raw;
+  try { raw = await readFile(operatorPath, 'utf8'); }
+  catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
     const operator = Keypair.generate();
     if (deploy) {
       await mkdir(localDir, { recursive: true });
@@ -25,10 +45,12 @@ async function loadOperator() {
     }
     return operator;
   }
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
 }
 
 async function main() {
-  if (!rpcUrl.includes('devnet')) throw new Error('This setup script only accepts a devnet RPC URL.');
+  if (new URL(rpcUrl).protocol !== 'https:') throw new Error('A secure devnet RPC URL is required.');
+  if (await connection.getGenesisHash() !== DEVNET_GENESIS_HASH) throw new Error('This setup script only accepts a Solana devnet RPC.');
   const operator = await loadOperator();
   console.log(`Network: devnet`);
   console.log(`Operator public key: ${operator.publicKey.toBase58()}`);
@@ -42,7 +64,7 @@ async function main() {
     const known = result.configs[String(fee)];
     if (known) {
       const onChain = await client.state.getPoolConfig(known);
-      if (!onChain) throw new Error(`Saved ${fee}% config ${known} is absent on devnet.`);
+      assertConfig(onChain, fee);
       console.log(`${fee}% verified on chain: ${known}`);
       continue;
     }
@@ -61,7 +83,7 @@ async function main() {
     if (!deploy) continue;
     const signature = await sendAndConfirmTransaction(connection, transaction, [operator, config], { commitment: 'confirmed' });
     const onChain = await client.state.getPoolConfig(config.publicKey);
-    if (!onChain) throw new Error(`Config ${config.publicKey.toBase58()} not found after ${signature}`);
+    assertConfig(onChain, fee);
     result.configs[String(fee)] = config.publicKey.toBase58();
     await mkdir(dirname(configsPath), { recursive: true });
     await writeFile(configsPath, `${JSON.stringify(result, null, 2)}\n`);
