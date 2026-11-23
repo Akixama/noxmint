@@ -33,7 +33,7 @@ No seed phrase or private key should be entered into this app. No mainnet transa
 
 1. Fund the test operator, deploy the three devnet configs, and run an end-to-end token launch with a funded devnet wallet and public metadata.
 2. Add durable metadata indexing, curve trade history and volume, and a full on-chain receipt on every token page.
-3. Add buy/sell quotes, slippage controls, and wallet-signed swaps on devnet.
+3. Complete funded devnet buy/sell tests for the implemented quote, slippage, and wallet-signed swap paths.
 4. Integrate Solana Privacy Rings for registration, deposit, private balance, transfer, and withdrawal. Verify public/private boundary statements against real transactions.
 5. Run full devnet tests, dependency review, independent security review, monitoring, and a deliberate mainnet deployment gate.
 

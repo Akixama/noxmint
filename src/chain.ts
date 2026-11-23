@@ -65,6 +65,7 @@ export async function listVerifiedPools(rpcUrl: string, configs: Record<string, 
     const { client } = await verifyConfig(connection, configAddress, fee);
     const found = await client.state.getPoolsByConfig(configAddress);
     for (const item of found) {
+      if (item.account.poolState.isMigrated !== 0) continue;
       const progress = await client.state.getPoolQuoteTokenCurveProgress(item.publicKey);
       pools.push({ mint: item.account.poolState.baseMint.toBase58(), pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, progress });
     }

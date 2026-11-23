@@ -146,7 +146,14 @@ async function loadMarket(data: ConfigFile) {
     const { listVerifiedPools } = await import('./chain');
     const pools = await listVerifiedPools(rpcUrl, data.configs);
     marketPools = pools;
-    if (selectedPool && !pools.some((pool) => pool.pool === selectedPool?.pool)) { selectedPool = null; tradePanel.hidden = true; clearTradeQuote(); }
+    if (selectedPool) {
+      const refreshed = pools.find((pool) => pool.pool === selectedPool?.pool);
+      if (!refreshed) { selectedPool = null; tradePanel.hidden = true; clearTradeQuote(); }
+      else {
+        selectedPool = refreshed;
+        (document.getElementById('proof-progress') as HTMLElement).textContent = `${Math.round(refreshed.progress * 100)}% of 10 SOL graduation threshold`;
+      }
+    }
     count.textContent = `${pools.length} token${pools.length === 1 ? '' : 's'}`;
     renderMarket();
   } catch (error) {
