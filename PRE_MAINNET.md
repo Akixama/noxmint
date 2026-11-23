@@ -10,6 +10,7 @@ Noxmint is a devnet build. No mainnet launch, trade, or private holding flow is 
 - Wallet-signed devnet pool creation and devnet swap paths. The swap path quotes the live pool, enforces 0.1–5% slippage, checks quote age, rechecks the price before signature, simulates, confirms, and exposes the signature.
 - CI runs clean installation, exact-amount tests, and a production build.
 - The 2%, 3%, and 4% fee configs are deployed on Solana devnet. Their addresses are in `public/devnet-configs.json`, and `npm run check:config` verified each on-chain account after deployment.
+- An operator-funded smoke-launch script can preflight metadata, simulate pool creation, verify the resulting pool, and save an idempotent receipt once a public devnet test metadata URL is available.
 
 ## Required before a mainnet decision
 

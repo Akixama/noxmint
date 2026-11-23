@@ -19,6 +19,9 @@ To verify the Meteora configuration, run `npm run check:curve` and `npm run chec
 
 Once the configs exist, a browser wallet on devnet can create a pool from **Devnet integration tools**. Provide a public HTTPS metadata JSON URL with `name`, `symbol`, `description`, and HTTPS `image` matching the form. The metadata host must permit browser requests (CORS). The app verifies the chosen config, simulates the wallet-signed transaction, confirms it, verifies the new pool account, and refreshes the market. The public metadata URL and pool transaction are visible to anyone.
 
+For an isolated operator-funded smoke launch, set `NOXMINT_SMOKE_METADATA_URI` to a public HTTPS JSON file for a clearly marked devnet test token. Run `npm run smoke:launch` to fetch its metadata and image, verify the 3% config, and simulate pool creation. Run `npm run smoke:launch -- --execute` only after preflight passes. The script verifies the pool and stores its public receipt in ignored `.local/smoke-launch.json`; repeat runs verify that same pool instead of creating another. Do not use a production token name for this test.
+An example metadata file and original test mark are in `public/devnet-test/`. Replace `PUBLIC_HOST` in the example with the public host serving the mark before publishing the JSON file. A private repository URL is not a public metadata host.
+
 ## Current boundary
 
 - The form's **Review launch draft** action does not sign or send anything. The separate **Create token on devnet** action becomes available only after the fee configs have been deployed.

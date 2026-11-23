@@ -10,7 +10,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "check:curve": "node scripts/curve-preset.mjs",
     "check:config": "node scripts/setup-devnet.mjs",
-    "setup:devnet": "node scripts/setup-devnet.mjs --deploy"
+    "setup:devnet": "node scripts/setup-devnet.mjs --deploy",
+    "smoke:launch": "node scripts/smoke-launch-devnet.mjs"
   },
   "dependencies": {
     "@heliuslabs/spr": "0.9.0-alpha",
