@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.tools/
+.local/
+audit.json
+public/devnet-configs.json
+.env
+.env.*
+!.env.example

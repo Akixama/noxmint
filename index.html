@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090909" />
+    <meta name="description" content="Noxmint is a Solana launchpad for verifiable launches and private holdings." />
+    <title>Noxmint — Launch openly. Hold unseen.</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./unslop.css" />
+    <link rel="stylesheet" href="./motion.css" />
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="site-header">
+        <a class="brand" href="#home" aria-label="Noxmint home"><span class="brand-mark" aria-hidden="true"><span></span></span><span>NOXMINT</span></a>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a href="#discover" data-nav="discover">Discover</a>
+          <a href="#launch" data-nav="launch">Launch</a>
+          <a href="#wallet" data-nav="wallet">Wallet</a>
+          <a href="#protocol" data-nav="protocol">Protocol</a>
+        </nav>
+        <div class="header-actions"><span class="network-chip"><span class="network-dot"></span>Solana devnet</span><button type="button" class="button button-outline button-small" id="connect-button">Connect wallet</button></div>
+      </header>
+
+      <main>
+        <section class="hero page-section" id="home">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-rule"></span> Solana launchpad</p>
+            <h1>Launch openly.<br /><em>Hold unseen.</em></h1>
+            <p class="hero-description">Create a token with rules anyone can verify. Trade on a public curve. Move your holdings into an encrypted balance when you want privacy.</p>
+            <div class="hero-actions"><a class="button button-primary" href="#launch">Create a launch <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="#discover">Explore launches <span aria-hidden="true">↗</span></a></div>
+            <div class="hero-note"><span class="note-icon">i</span><p>Privacy has boundaries. Wallet addresses and public pool trades remain visible. <a href="#protocol">See exactly what is hidden.</a></p></div>
+          </div>
+          <div class="hero-proof" aria-label="Example launch receipt">
+            <div class="proof-top"><span class="proof-label">Launch receipt</span><span class="sample-tag">Concept preview</span></div>
+            <div class="proof-art" aria-hidden="true"><canvas id="signal-canvas"></canvas><div class="proof-sample-head"><span id="proof-sample-token">Your token · devnet</span><span>01 / 02</span></div><div class="proof-track"><div class="proof-track-node"><small>Public launch</small><strong>Rules visible</strong><span>Supply · fees · pool</span></div><div class="proof-track-line"></div><div class="proof-track-node private"><small>Private holding</small><strong>Integration pending</strong><span>Asset · amount</span></div></div><div class="proof-sample-foot"><span>Public ledger</span><span>→</span><span>Encrypted balance</span></div></div>
+            <div class="proof-title"><div><span>Rules before the first trade</span><strong>Public rules. Private balance.</strong></div><span class="proof-arrow" aria-hidden="true">↗</span></div>
+            <div class="proof-rows"><div><span>Supply</span><strong>Fixed at launch</strong></div><div><span>Creator allocation</span><strong>Visible on chain</strong></div><div><span>Liquidity</span><strong>Lock status verified</strong></div><div><span>Holding</span><strong>Private when shielded</strong></div></div>
+            <p class="proof-disclaimer">Illustrative receipt. Noxmint has not launched a token.</p>
+          </div>
+        </section>
+
+        <section class="status-strip" aria-label="Build status"><div><span class="status-pulse"></span><strong>Devnet build</strong></div><p>Launch transactions are implemented for devnet. Config deployment, trading, and private balances are next.</p><a href="#build-status">View progress</a></section>
+
+        <section class="discover page-section" id="discover">
+          <div class="section-heading"><div><p class="eyebrow">Discover</p><h2>The market, with its<br /><em>rules attached.</em></h2></div><p>Every launch page will show live curve activity and a receipt of the terms encoded on chain.</p></div>
+          <div class="market-window">
+            <div class="market-toolbar"><div class="market-title"><span class="market-dot"></span><strong>Live launches</strong><span id="launch-count">0 tokens</span></div><div class="market-controls"><label class="search-wrap"><span class="sr-only">Search launches</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input id="market-search" type="search" placeholder="Search by name or mint" /></label><select id="market-sort" aria-label="Sort launches"><option value="mint">Mint address</option><option value="graduation">Graduation progress</option></select></div></div>
+            <div class="market-head"><span>LAUNCH</span><span>CURVE</span><span>POOL</span><span>GRADUATION</span><span>PROOF</span></div>
+            <div class="empty-state" id="market-empty"><div class="empty-graphic" aria-hidden="true"><div></div><div></div><div></div></div><strong>No Noxmint launches yet</strong><p>When the devnet launch path is live, verified tokens will appear here. No sample tokens are shown as real market activity.</p><a href="#launch">Prepare a launch</a></div>
+          </div>
+        </section>
+
+        <section class="mechanism page-section" id="mechanism"><div class="section-heading"><div><p class="eyebrow">How Noxmint works</p><h2>One launch.<br /><em>Two clear layers.</em></h2></div><p>The public market establishes a price. Solana Privacy Rings can conceal what a wallet holds after the trade.</p></div><div class="mechanism-grid"><article><span class="step-number">01 / PUBLIC</span><div class="mechanism-symbol">◈</div><h3>Launch and trade</h3><p>Token supply, curve configuration, fee rules, creator wallet, and pool trades are public and independently checkable.</p></article><article><span class="step-number">02 / PRIVATE</span><div class="mechanism-symbol">◐</div><h3>Shield and send</h3><p>Move assets into an encrypted balance. Private transfers hide the asset and amount, while sender and recipient addresses remain public on the Default Ring.</p></article><article><span class="step-number">03 / VERIFIED</span><div class="mechanism-symbol">⌁</div><h3>Read the receipt</h3><p>Every token page will present the chain accounts behind its supply, fees, liquidity state, and creator rewards.</p></article></div></section>
+
+        <section class="launch page-section" id="launch"><div class="section-heading"><div><p class="eyebrow">Launch studio</p><h2>Set the rules.<br /><em>See the receipt.</em></h2></div><p>Prepare a token on devnet. Your settings stay in this browser until you deliberately sign a launch transaction.</p></div><div class="launch-layout"><form id="launch-form" class="launch-form" novalidate><div class="form-top"><span>New token</span><span>Devnet draft</span></div><div class="field-grid"><label>Token name <span class="required">*</span><input id="token-name" name="name" type="text" maxlength="32" placeholder="e.g. Night Signal" autocomplete="off" required /><small>Up to 32 UTF-8 bytes</small></label><label>Ticker <span class="required">*</span><div class="ticker-field"><span>$</span><input id="token-symbol" name="symbol" type="text" maxlength="10" placeholder="SIGNAL" autocomplete="off" required /></div><small>1–10 letters or numbers</small></label></div><label>Description <span class="required">*</span><textarea id="token-description" name="description" maxlength="500" rows="3" placeholder="Explain what this token is in one sentence." required></textarea><small>Public token metadata. Never put secrets here.</small></label><div class="field-grid"><label>Website <span class="optional">Optional</span><input id="token-website" name="website" type="url" placeholder="https://example.com" /></label><label>X post <span class="optional">Optional</span><input id="token-x" name="twitter" type="url" placeholder="https://x.com/project/status/..." /></label></div><fieldset class="fee-fieldset"><legend>Trading fee <span class="required">*</span></legend><p>Choose the intended fixed fee tier. On-chain enforcement will be checked before transaction signing.</p><div class="fee-options"><label><input type="radio" name="fee" value="2" /><span>2%</span></label><label><input type="radio" name="fee" value="3" checked /><span>3%</span></label><label><input type="radio" name="fee" value="4" /><span>4%</span></label></div></fieldset><div class="form-foot"><p id="form-error" class="form-error" role="alert" hidden></p><button class="button button-primary" type="submit">Review launch draft <span aria-hidden="true">↗</span></button></div></form><aside class="receipt" id="receipt"><div class="receipt-head"><span>Launch receipt</span><span class="receipt-status">DRAFT</span></div><div class="receipt-token"><span class="receipt-avatar" id="receipt-avatar">N</span><div><strong id="receipt-name">Your token</strong><small id="receipt-symbol">$TICKER</small></div></div><p id="receipt-description" class="receipt-description">Your one-line description appears here.</p><div class="receipt-rule"><span>Network</span><strong>Solana devnet</strong></div><div class="receipt-rule"><span>Supply</span><strong>1,000,000,000</strong></div><div class="receipt-rule"><span>Trading fee</span><strong id="receipt-fee">3% proposed</strong></div><div class="receipt-rule"><span>Fee split</span><strong>30% creator · 70% platform</strong></div><div class="receipt-rule"><span>Mint authority</span><strong>Must be revoked</strong></div><div class="receipt-rule"><span>Liquidity</span><strong>100% permanent lock</strong></div><div class="receipt-rule"><span>Private holding</span><strong>Integration pending</strong></div><div class="receipt-footer" id="receipt-footer">Fill the form to inspect your launch settings. No transaction will be submitted from this draft.</div></aside></div><details class="devnet-tools"><summary>Devnet integration tools</summary><div><p>For a devnet launch test, provide a public HTTPS metadata JSON URL. The app will verify the selected Meteora config on chain and simulate the transaction before asking your wallet to sign.</p><label>Metadata JSON URL<input type="url" id="metadata-uri" placeholder="https://example.com/token.json" /></label><button class="button button-outline" id="deploy-button" type="button" disabled>Create token on devnet</button><p id="deploy-status" role="status">Waiting for Noxmint's devnet fee configs.</p></div></details></section>
+
+        <section class="wallet page-section" id="wallet"><div class="wallet-panel"><div><p class="eyebrow">WALLET</p><h2>Your keys stay yours.</h2><p>Connect a Solana wallet to inspect its devnet address and balance. Noxmint never asks for a seed phrase or private key.</p><button type="button" class="button button-light" id="wallet-connect-button">Connect wallet</button></div><div class="wallet-card"><div class="wallet-card-top"><span>Connected wallet</span><span class="wallet-status" id="wallet-status">Not connected</span></div><strong class="wallet-address" id="wallet-address">—</strong><div class="wallet-balance"><span>Devnet SOL</span><strong id="wallet-balance">—</strong></div><p id="wallet-message">Wallet detection is local to your browser. Only devnet balance reads are enabled in this build.</p></div></div></section>
+
+        <section class="protocol page-section" id="protocol"><div class="section-heading"><div><p class="eyebrow">Privacy boundaries</p><h2>Know what the<br /><em>chain reveals.</em></h2></div><p>“Hold unseen” means balances inside the privacy pool are encrypted. It does not mean all activity becomes anonymous.</p></div><div class="visibility-table" role="table" aria-label="Privacy visibility"><div role="row" class="visibility-head"><span role="columnheader">ACTION</span><span role="columnheader">WALLET ADDRESSES</span><span role="columnheader">ASSET AND AMOUNT</span></div><div role="row"><span role="cell">Create a token</span><strong role="cell">Public</strong><strong role="cell">Public</strong></div><div role="row"><span role="cell">Trade on a public pool</span><strong role="cell">Public</strong><strong role="cell">Public</strong></div><div role="row"><span role="cell">Deposit or withdraw</span><strong role="cell">Public</strong><strong role="cell">Public</strong></div><div role="row"><span role="cell">Hold in Privacy Rings</span><strong role="cell">Wallet registration public</strong><strong role="cell" class="hidden-value">Encrypted</strong></div><div role="row"><span role="cell">Private transfer</span><strong role="cell">Public</strong><strong role="cell" class="hidden-value">Encrypted</strong></div></div><p class="protocol-footnote">These are intended Privacy Rings properties based on the Default Ring. Noxmint’s integration must pass devnet and security review before this feature is enabled.</p></section>
+
+        <section class="build-status page-section" id="build-status"><div><p class="eyebrow">Build status</p><h2>Real software,<br /><em>clear stages.</em></h2></div><div class="milestones"><div class="milestone done"><span>01</span><div><strong>Product shell and launch draft</strong><p>Responsive interface, form validation, receipt preview, and empty market state.</p></div><span>Built</span></div><div class="milestone active"><span>02</span><div><strong>Meteora devnet integration</strong><p>Signed token creation, curve trading, graduation reads, and on-chain receipts.</p></div><span>In progress</span></div><div class="milestone"><span>03</span><div><strong>Private holding</strong><p>Privacy Rings registration, deposit, balance, transfer, and withdrawal.</p></div><span>Planned</span></div><div class="milestone"><span>04</span><div><strong>Mainnet release</strong><p>Full flow tests, independent security review, monitoring, and deployment.</p></div><span>Gated</span></div></div></section>
+      </main>
+      <footer class="site-footer"><a class="brand" href="#home"><span class="brand-mark" aria-hidden="true"><span></span></span><span>NOXMINT</span></a><p>Launch openly. Hold unseen.</p><span>Solana devnet build · No mainnet transactions</span></footer>
+    </div>
+  </body>
+</html>
+
+
+
+
+
