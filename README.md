@@ -15,7 +15,7 @@ npm run dev
 
 Open the local URL printed by Vite.
 
-To verify the Meteora configuration before any chain deployment, run `npm run check:curve` and `npm run check:config`. `npm run setup:devnet` creates three fee configs only after the locally generated test operator has at least 0.3 devnet SOL. It writes the test operator key to ignored `.local/devnet-operator.json` and public config addresses to `public/devnet-configs.json` so deployments can read them. Never use the operator key for mainnet funds. Devnet SOL is available through [Solana's test faucet](https://faucet.solana.com/); use only its supported human or programmatic flows.
+To verify the Meteora configuration, run `npm run check:curve` and `npm run check:config`. The three fee configs are deployed on Solana devnet; their public addresses are in `public/devnet-configs.json`. `npm run setup:devnet` is idempotent and verifies existing configs before creating any missing ones. The isolated test operator key remains in ignored `.local/devnet-operator.json`. Never use that key for mainnet funds. Devnet SOL is available through [Solana's test faucet](https://faucet.solana.com/); use only its supported human or programmatic flows.
 
 Once the configs exist, a browser wallet on devnet can create a pool from **Devnet integration tools**. Provide a public HTTPS metadata JSON URL with `name`, `symbol`, `description`, and HTTPS `image` matching the form. The metadata host must permit browser requests (CORS). The app verifies the chosen config, simulates the wallet-signed transaction, confirms it, verifies the new pool account, and refreshes the market. The public metadata URL and pool transaction are visible to anyone.
 
@@ -31,7 +31,7 @@ No seed phrase or private key should be entered into this app. No mainnet transa
 
 ## Next implementation stages
 
-1. Fund the test operator, deploy the three devnet configs, and run an end-to-end token launch with a funded devnet wallet and public metadata.
+1. Run an end-to-end token launch with a funded devnet wallet and public metadata, then test buy, sell, and graduation.
 2. Add durable metadata indexing, curve trade history and volume, and a full on-chain receipt on every token page.
 3. Complete funded devnet buy/sell tests for the implemented quote, slippage, and wallet-signed swap paths.
 4. Integrate Solana Privacy Rings for registration, deposit, private balance, transfer, and withdrawal. Verify public/private boundary statements against real transactions.

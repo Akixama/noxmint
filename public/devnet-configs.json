@@ -1,0 +1,10 @@
+{
+  "network": "devnet",
+  "rpcUrl": "configured outside this file",
+  "operator": "8n61SgBxwiDD57tZrQywKSByoHrFxhnymzmPhk2Dc2Zc",
+  "configs": {
+    "2": "9HYhVNd2ZXeY3dfTZL5UxxvhsBqfDEV5EZJxtK5TYMjd",
+    "3": "BWscDUGaHd73RdKKPhiaKEQyTrMD2kYqt2J7ytNtjGvv",
+    "4": "5274LKwdZKf6en2TLXWAEUBj9yJwXYVKzbJFobabesdS"
+  }
+}
