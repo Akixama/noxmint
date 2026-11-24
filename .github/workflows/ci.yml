@@ -15,5 +15,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --check scripts/smoke-launch-devnet.mjs
+      - run: node --check scripts/smoke-trade-devnet.mjs
       - run: npm test
       - run: npm run build

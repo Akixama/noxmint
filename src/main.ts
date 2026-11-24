@@ -1,6 +1,10 @@
 import '../app.js';
 import '../motion.js';
+import { Buffer } from 'buffer';
 import type { TradeQuote } from './trade';
+
+// Solana and Meteora SDK modules expect Buffer in browser globals.
+(globalThis as typeof globalThis & { Buffer: typeof Buffer }).Buffer = Buffer;
 
 // Keep the product shell independent of SDK loading. The chain code is imported
 // only after a deliberate devnet launch action and a deployed config is found.
@@ -9,7 +13,7 @@ type ConfigFile = { network: 'devnet'; configs: Record<string, string> };
 const button = document.getElementById('deploy-button') as HTMLButtonElement;
 const status = document.getElementById('deploy-status') as HTMLParagraphElement;
 let configs: ConfigFile | null = null;
-let marketPools: Array<{ mint: string; pool: string; creator: string; config: string; fee: Fee; progress: number }> = [];
+let marketPools: Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; progress: number }> = [];
 let selectedPool: (typeof marketPools)[number] | null = null;
 let acceptedQuote: TradeQuote | null = null;
 let quoteRequest = 0;
@@ -30,8 +34,8 @@ function selectPool(pool: (typeof marketPools)[number]) {
   selectedPool = pool;
   clearTradeQuote();
   tradePanel.hidden = false;
-  (document.getElementById('trade-title') as HTMLElement).textContent = `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
-  (document.getElementById('trade-pool') as HTMLParagraphElement).textContent = `${pool.fee}% fixed curve · ${pool.pool}`;
+  (document.getElementById('trade-title') as HTMLElement).textContent = pool.name || `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
+  (document.getElementById('trade-pool') as HTMLParagraphElement).textContent = `${pool.symbol ? `${pool.symbol} · ` : ''}${pool.fee}% fixed curve · ${pool.pool}`;
   (document.getElementById('proof-mint') as HTMLElement).textContent = pool.mint;
   (document.getElementById('proof-creator') as HTMLElement).textContent = pool.creator;
   (document.getElementById('proof-config') as HTMLElement).textContent = pool.config;
@@ -48,7 +52,7 @@ function renderMarket() {
   market.querySelectorAll('.market-row').forEach((row) => row.remove());
   const query = (document.getElementById('market-search') as HTMLInputElement).value.trim().toLowerCase();
   const order = (document.getElementById('market-sort') as HTMLSelectElement).value;
-  const shown = marketPools.filter((pool) => pool.mint.toLowerCase().includes(query) || pool.pool.toLowerCase().includes(query));
+  const shown = marketPools.filter((pool) => [pool.name, pool.symbol, pool.mint, pool.pool].some((value) => value.toLowerCase().includes(query)));
   shown.sort((a, b) => order === 'graduation' ? b.progress - a.progress : a.mint.localeCompare(b.mint));
   const empty = document.getElementById('market-empty') as HTMLDivElement;
   empty.hidden = shown.length > 0;
@@ -57,10 +61,10 @@ function renderMarket() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = `market-row${selectedPool?.pool === pool.pool ? ' selected' : ''}`;
-    row.setAttribute('aria-label', `Trade ${pool.mint} on verified ${pool.fee}% devnet curve`);
+    row.setAttribute('aria-label', `Trade ${pool.name || pool.mint} on verified ${pool.fee}% devnet curve`);
     row.addEventListener('click', () => selectPool(pool));
     const values = [
-      `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`,
+      `${pool.symbol ? `${pool.symbol} · ` : ''}${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`,
       `${pool.fee}% fixed`,
       `${pool.pool.slice(0, 7)}…${pool.pool.slice(-7)}`,
       `${Math.round(pool.progress * 100)}%`,

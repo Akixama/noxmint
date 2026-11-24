@@ -1,5 +1,6 @@
 import { DynamicBondingCurveClient, FEE_DENOMINATOR, MigrationOption, TokenAuthorityOption, deriveDbcPoolAddress } from '@meteora-ag/dynamic-bonding-curve-sdk';
-import { Connection, Keypair, PublicKey, type Transaction } from '@solana/web3.js';
+import { Connection, Keypair, PublicKey, type AccountInfo, type Transaction } from '@solana/web3.js';
+import { Buffer } from 'buffer';
 
 export type LaunchFee = 2 | 3 | 4;
 
@@ -21,6 +22,25 @@ const EXPECTED_THRESHOLD = '10000000000'; // 10 SOL in lamports
 const EXPECTED_SQRT_PRICE = '116667453374270317';
 const EXPECTED_LIQUIDITY = '43750295283781162406906526688341';
 const DEVNET_GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+const TOKEN_METADATA_PROGRAM = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
+
+function readTokenIdentity(account: AccountInfo<Buffer> | null, mint: PublicKey) {
+  if (!account || !account.owner.equals(TOKEN_METADATA_PROGRAM) || account.data[0] !== 4 || account.data.length < 73) return null;
+  if (!new PublicKey(account.data.subarray(33, 65)).equals(mint)) return null;
+  let offset = 65;
+  const read = (maximum: number) => {
+    if (offset + 4 > account.data.length) return null;
+    const length = account.data.readUInt32LE(offset);
+    offset += 4;
+    if (length > maximum || offset + length > account.data.length) return null;
+    const value = new TextDecoder().decode(account.data.subarray(offset, offset + length)).replace(/\0+$/, '').trim();
+    offset += length;
+    return value;
+  };
+  const name = read(32);
+  const symbol = read(10);
+  return name && symbol ? { name, symbol } : null;
+}
 
 export async function devnetConnection(rpcUrl: string) {
   const url = new URL(rpcUrl);
@@ -58,7 +78,7 @@ export async function verifyConfig(connection: Connection, configAddress: string
 /** List only pools under Noxmint configs that pass the receipt checks. */
 export async function listVerifiedPools(rpcUrl: string, configs: Record<string, string>) {
   const connection = await devnetConnection(rpcUrl);
-  const pools = [] as Array<{ mint: string; pool: string; creator: string; config: string; fee: LaunchFee; progress: number }>;
+  const pools = [] as Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: LaunchFee; progress: number }>;
   for (const fee of [2, 3, 4] as const) {
     const configAddress = configs[String(fee)];
     if (!configAddress) continue;
@@ -67,7 +87,10 @@ export async function listVerifiedPools(rpcUrl: string, configs: Record<string, 
     for (const item of found) {
       if (item.account.poolState.isMigrated !== 0) continue;
       const progress = await client.state.getPoolQuoteTokenCurveProgress(item.publicKey);
-      pools.push({ mint: item.account.poolState.baseMint.toBase58(), pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, progress });
+      const mint = item.account.poolState.baseMint;
+      const [metadataAddress] = PublicKey.findProgramAddressSync([Buffer.from('metadata'), TOKEN_METADATA_PROGRAM.toBuffer(), mint.toBuffer()], TOKEN_METADATA_PROGRAM);
+      const identity = readTokenIdentity(await connection.getAccountInfo(metadataAddress), mint);
+      pools.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, progress });
     }
   }
   return pools;
