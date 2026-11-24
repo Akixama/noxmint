@@ -108,6 +108,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .trade-proof>div { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-bottom: 1px solid #383838; font: 11px var(--mono); }
 .trade-proof span { flex: none; color: #a9a9a9; }
 .trade-proof strong { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.trade-history { margin-top: 25px; border-top: 1px solid #383838; }
+.trade-history-head { display: flex; justify-content: space-between; gap: 16px; padding: 16px 0 10px; }
+.trade-history-head strong { font-size: 13px; }
+.trade-history-head span { color: #a9a9a9; font: 11px var(--mono); text-align: right; }
+.trade-history-list { display: grid; gap: 8px; }
+.trade-history-list a { color: #dedede; font: 11px var(--mono); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .trade-controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin: 26px 0 18px; }
 .trade-controls label { color: #d5d5d5; font-size: 12px; font-weight: 600; }
 .trade-controls input, .trade-controls select { width: 100%; height: 46px; margin-top: 7px; padding: 0 12px; color: #f3f3f3; background: #101010; border: 1px solid #4c4c4c; border-radius: 9px; outline: none; }

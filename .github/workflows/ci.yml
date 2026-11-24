@@ -16,5 +16,8 @@ jobs:
       - run: npm ci
       - run: node --check scripts/smoke-launch-devnet.mjs
       - run: node --check scripts/smoke-trade-devnet.mjs
+      - run: node --check scripts/smoke-claim-devnet.mjs
+      - run: node --check scripts/index-devnet.mjs
+      - run: node --check scripts/smoke-graduate-devnet.mjs
       - run: npm test
       - run: npm run build

@@ -78,19 +78,19 @@ export async function verifyConfig(connection: Connection, configAddress: string
 /** List only pools under Noxmint configs that pass the receipt checks. */
 export async function listVerifiedPools(rpcUrl: string, configs: Record<string, string>) {
   const connection = await devnetConnection(rpcUrl);
-  const pools = [] as Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: LaunchFee; progress: number }>;
+  const pools = [] as Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: LaunchFee; progress: number; migrated: boolean }>;
   for (const fee of [2, 3, 4] as const) {
     const configAddress = configs[String(fee)];
     if (!configAddress) continue;
     const { client } = await verifyConfig(connection, configAddress, fee);
     const found = await client.state.getPoolsByConfig(configAddress);
     for (const item of found) {
-      if (item.account.poolState.isMigrated !== 0) continue;
-      const progress = await client.state.getPoolQuoteTokenCurveProgress(item.publicKey);
+      const migrated = item.account.poolState.isMigrated !== 0;
+      const progress = migrated ? 1 : await client.state.getPoolQuoteTokenCurveProgress(item.publicKey);
       const mint = item.account.poolState.baseMint;
       const [metadataAddress] = PublicKey.findProgramAddressSync([Buffer.from('metadata'), TOKEN_METADATA_PROGRAM.toBuffer(), mint.toBuffer()], TOKEN_METADATA_PROGRAM);
       const identity = readTokenIdentity(await connection.getAccountInfo(metadataAddress), mint);
-      pools.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, progress });
+      pools.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, progress, migrated });
     }
   }
   return pools;

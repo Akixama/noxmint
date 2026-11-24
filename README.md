@@ -24,20 +24,22 @@ An example metadata file and original test mark are in `public/devnet-test/`. Re
 
 The operator-funded smoke pool is [NOXTEST on devnet](https://solscan.io/token/CaaJd7pMLWFfE1QBYDcGaY5toKSVSE6M33XqaUEYedGW?cluster=devnet). Its [launch](https://solscan.io/tx/3dCuZBmdiLvXomda71nNa5u8W8iAMUP7nKDovu2xQYSSkUTzuuHTS6mjwigZzEhiwsoYtaRQD7ArXfxVfhKePnfY?cluster=devnet), [0.01 SOL buy](https://solscan.io/tx/4hGCGUAEZco9BBgiVWm6pwbSS4tyXbKpwjtMZyCa5UPZb35VVoavVYJQceCmqf7W1eXCQeC4HL36t9SHX9tbaD6M?cluster=devnet), and [100,000 token sell](https://solscan.io/tx/q9HsUxMSGiqcwYV878ha9MiGZzk1XRK6g7YFRCX8JANuhiVmuSCHALgMhdVGty2aBwzKKaJDxmM252v5z9pn4VJ?cluster=devnet) confirmed. `npm run smoke:trade -- --side=buy` and `npm run smoke:trade -- --side=sell` simulate the fixed-size trades; add `--execute` to submit one. The local trade receipt prevents repeat execution. These CLI tests used the isolated test operator, not a browser wallet.
 
+`npm run smoke:claim` verifies the claimable fees; add `--execute` to submit creator and partner claims once. `npm run smoke:graduate` simulates an 11 SOL partial-fill buy; add `--execute` to reach the threshold and migrate to DAMM v2. The NOXTEST [graduation buy](https://solscan.io/tx/5kb6UmD6A2n6g5FPb8r7JcR5KPYg22zme4rJCmPfPTgrF4Cux5mLAVYeU1yHehjzns9WhgVA5hxDx6ykHvRNffYm?cluster=devnet) and [migration](https://solscan.io/tx/Yh99RCCH3beYGR2iHqhhjUpk48BCYCFosAKwEbJ2S5UaDSwSdREaULXE7TcBirK5hRpn3eEC1Bm4PPSpwBfcuos?cluster=devnet) are confirmed. `npm run index:devnet` stores trade history in ignored `.local/devnet-trades.sqlite` and publishes a timestamped `public/devnet-index.json` snapshot. Its three indexed swaps total 10.310171026 SOL in quote-vault volume.
+
 ## Current boundary
 
 - The form's **Review launch draft** action does not sign or send anything. The separate **Create token on devnet** action becomes available only after the fee configs have been deployed.
-- The market lists verified devnet pools. It reads name and ticker from the on-chain token metadata account, along with mint, pool address, fixed fee tier, and curve progress. Search accepts name, ticker, mint, or pool address. Verified pool rows open an on-chain terms receipt and a devnet swap panel with a live quote and explicit slippage limit. Trading volume is not indexed yet.
+- The market lists verified devnet pools, including graduated pools. It reads name and ticker from the on-chain token metadata account, along with mint, pool address, fixed fee tier, and curve progress. Search accepts name, ticker, mint, or pool address. Active curve rows open an on-chain terms receipt and a devnet swap panel with a live quote and explicit slippage limit. Graduated rows retain their receipt and indexed history but disable curve trading. The index is a local devnet snapshot, not a production history service.
 - Wallet connection and public devnet balance reads work with a compatible Solana browser wallet.
-- Private balances, deposits, transfers, and fee claims are not enabled. Operator-funded launch, buy, and sell tests passed on devnet; the browser-wallet signing path still needs funded end-to-end testing.
+- Private balances, deposits, and transfers are not enabled. Operator-funded launch, buy, sell, fee-claim, and DAMM v2 graduation tests passed on devnet; the browser-wallet signing path still needs funded end-to-end testing.
 - The privacy table describes the intended Solana Privacy Rings Default Ring integration, not a completed Noxmint integration.
 
 No seed phrase or private key should be entered into this app. No mainnet transactions are implemented.
 
 ## Next implementation stages
 
-1. Test launch and swaps with a funded browser wallet, then test graduation and fee claims.
-2. Add durable trade history and volume indexing, plus a full on-chain receipt on every token page.
+1. Test launch and swaps with a funded browser wallet.
+2. Host durable trade history and volume indexing, plus a full on-chain receipt and DAMM v2 route on every token page.
 3. Exercise the browser-wallet quote, slippage, and signing paths under changing pool conditions.
 4. Integrate Solana Privacy Rings for registration, deposit, private balance, transfer, and withdrawal. Verify public/private boundary statements against real transactions.
 5. Run full devnet tests, dependency review, independent security review, monitoring, and a deliberate mainnet deployment gate.

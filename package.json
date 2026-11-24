@@ -12,7 +12,10 @@
     "check:config": "node scripts/setup-devnet.mjs",
     "setup:devnet": "node scripts/setup-devnet.mjs --deploy",
     "smoke:launch": "node scripts/smoke-launch-devnet.mjs",
-    "smoke:trade": "node scripts/smoke-trade-devnet.mjs"
+    "smoke:trade": "node scripts/smoke-trade-devnet.mjs",
+    "smoke:claim": "node scripts/smoke-claim-devnet.mjs",
+    "index:devnet": "node scripts/index-devnet.mjs",
+    "smoke:graduate": "node scripts/smoke-graduate-devnet.mjs"
   },
   "dependencies": {
     "@heliuslabs/spr": "0.9.0-alpha",

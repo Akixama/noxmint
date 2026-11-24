@@ -1,0 +1,41 @@
+{
+  "network": "devnet",
+  "indexedAt": "2026-11-24T07:47:13.250Z",
+  "source": "confirmed on-chain pool vault deltas",
+  "pools": [
+    {
+      "pool": "E3Q6k6uCQWNx7WCNQ1b2MM4s7obDXwW9gbSphJSGXtMw",
+      "mint": "CaaJd7pMLWFfE1QBYDcGaY5toKSVSE6M33XqaUEYedGW",
+      "tradeCount": 3,
+      "quoteVolumeLamports": "10310171026",
+      "baseVolumeRaw": "750199990796754",
+      "complete": true,
+      "recentTrades": [
+        {
+          "signature": "5kb6UmD6A2n6g5FPb8r7JcR5KPYg22zme4rJCmPfPTgrF4Cux5mLAVYeU1yHehjzns9WhgVA5hxDx6ykHvRNffYm",
+          "slot": 525719464,
+          "blockTime": 1795506322,
+          "side": "buy",
+          "baseAmountRaw": "747921716701983",
+          "quoteAmountLamports": "10299738280"
+        },
+        {
+          "signature": "q9HsUxMSGiqcwYV878ha9MiGZzk1XRK6g7YFRCX8JANuhiVmuSCHALgMhdVGty2aBwzKKaJDxmM252v5z9pn4VJ",
+          "slot": 525691128,
+          "blockTime": 1795499507,
+          "side": "sell",
+          "baseAmountRaw": "100000000000",
+          "quoteAmountLamports": "432746"
+        },
+        {
+          "signature": "4hGCGUAEZco9BBgiVWm6pwbSS4tyXbKpwjtMZyCa5UPZb35VVoavVYJQceCmqf7W1eXCQeC4HL36t9SHX9tbaD6M",
+          "slot": 525690757,
+          "blockTime": 1795499418,
+          "side": "buy",
+          "baseAmountRaw": "2178274094771",
+          "quoteAmountLamports": "10000000"
+        }
+      ]
+    }
+  ]
+}

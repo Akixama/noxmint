@@ -13,10 +13,13 @@ type ConfigFile = { network: 'devnet'; configs: Record<string, string> };
 const button = document.getElementById('deploy-button') as HTMLButtonElement;
 const status = document.getElementById('deploy-status') as HTMLParagraphElement;
 let configs: ConfigFile | null = null;
-let marketPools: Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; progress: number }> = [];
+let marketPools: Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; progress: number; migrated: boolean }> = [];
 let selectedPool: (typeof marketPools)[number] | null = null;
 let acceptedQuote: TradeQuote | null = null;
 let quoteRequest = 0;
+type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolumeLamports: string; complete: boolean; recentTrades: Array<{ signature: string; side: 'buy' | 'sell'; baseAmountRaw: string; quoteAmountLamports: string }> };
+let indexedAt = '';
+let indexedPools = new Map<string, IndexedPool>();
 const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || 'https://api.devnet.solana.com';
 const tradePanel = document.getElementById('trade-panel') as HTMLFormElement;
 const tradeStatus = document.getElementById('trade-status') as HTMLParagraphElement;
@@ -30,6 +33,32 @@ function clearTradeQuote() {
   (document.getElementById('trade-quote') as HTMLDivElement).hidden = true;
 }
 
+function formatRaw(raw: string, decimals: number) {
+  const digits = raw.padStart(decimals + 1, '0');
+  const whole = digits.slice(0, -decimals);
+  const fraction = digits.slice(-decimals).replace(/0+$/, '');
+  return fraction ? `${whole}.${fraction}` : whole;
+}
+
+function renderHistory() {
+  const status = document.getElementById('trade-history-status') as HTMLSpanElement;
+  const list = document.getElementById('trade-history-list') as HTMLDivElement;
+  list.replaceChildren();
+  const indexed = selectedPool && indexedPools.get(selectedPool.pool);
+  if (!indexed || indexed.mint !== selectedPool?.mint) { status.textContent = 'Indexing pending'; return; }
+  const time = new Date(indexedAt).toLocaleString();
+  status.textContent = `${indexed.tradeCount} indexed swaps · ${formatRaw(indexed.quoteVolumeLamports, 9)} SOL volume · ${indexed.complete ? '' : 'partial · '}as of ${time}`;
+  for (const trade of indexed.recentTrades.slice(0, 5)) {
+    if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(trade.signature)) continue;
+    const link = document.createElement('a');
+    link.href = `https://solscan.io/tx/${encodeURIComponent(trade.signature)}?cluster=devnet`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = `${trade.side === 'buy' ? 'Buy' : 'Sell'} · ${formatRaw(trade.baseAmountRaw, 6)} ${selectedPool?.symbol || 'tokens'} · ${formatRaw(trade.quoteAmountLamports, 9)} SOL ↗`;
+    list.append(link);
+  }
+}
+
 function selectPool(pool: (typeof marketPools)[number]) {
   selectedPool = pool;
   clearTradeQuote();
@@ -40,9 +69,11 @@ function selectPool(pool: (typeof marketPools)[number]) {
   (document.getElementById('proof-creator') as HTMLElement).textContent = pool.creator;
   (document.getElementById('proof-config') as HTMLElement).textContent = pool.config;
   (document.getElementById('proof-fee') as HTMLElement).textContent = `${pool.fee}% fixed · 30% creator / 70% platform`;
-  (document.getElementById('proof-progress') as HTMLElement).textContent = `${Math.round(pool.progress * 100)}% of 10 SOL graduation threshold`;
+  (document.getElementById('proof-progress') as HTMLElement).textContent = pool.migrated ? 'Graduated to DAMM v2' : `${Math.round(pool.progress * 100)}% of 10 SOL graduation threshold`;
   (document.getElementById('trade-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
-  tradeStatus.textContent = 'Trades are public on Solana devnet. Get a live quote before signing.';
+  quoteButton.disabled = pool.migrated;
+  tradeStatus.textContent = pool.migrated ? 'Graduated to Meteora DAMM v2. Curve trading is closed; use the explorer to inspect the migrated pool.' : 'Trades are public on Solana devnet. Get a live quote before signing.';
+  renderHistory();
   renderMarket();
   tradePanel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
 }
@@ -61,14 +92,14 @@ function renderMarket() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = `market-row${selectedPool?.pool === pool.pool ? ' selected' : ''}`;
-    row.setAttribute('aria-label', `Trade ${pool.name || pool.mint} on verified ${pool.fee}% devnet curve`);
+    row.setAttribute('aria-label', `${pool.migrated ? 'Inspect graduated' : 'Trade'} ${pool.name || pool.mint} on verified ${pool.fee}% devnet curve`);
     row.addEventListener('click', () => selectPool(pool));
     const values = [
       `${pool.symbol ? `${pool.symbol} · ` : ''}${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`,
       `${pool.fee}% fixed`,
       `${pool.pool.slice(0, 7)}…${pool.pool.slice(-7)}`,
-      `${Math.round(pool.progress * 100)}%`,
-      'Config verified',
+      pool.migrated ? 'Graduated' : `${Math.round(pool.progress * 100)}%`,
+      pool.migrated ? 'DAMM v2' : 'Config verified',
     ];
     for (const value of values) { const cell = document.createElement('span'); cell.textContent = value; row.append(cell); }
     market.append(row);
@@ -81,7 +112,7 @@ for (const id of ['trade-side', 'trade-amount', 'trade-slippage']) document.getE
 tradePanel.addEventListener('submit', (event) => event.preventDefault());
 
 quoteButton.addEventListener('click', async () => {
-  if (!selectedPool || !configs) return;
+  if (!selectedPool || !configs || selectedPool.migrated) return;
   clearTradeQuote();
   const request = quoteRequest;
   quoteButton.disabled = true;
@@ -109,7 +140,7 @@ quoteButton.addEventListener('click', async () => {
 
 tradeButton.addEventListener('click', async () => {
   const quote = acceptedQuote;
-  if (!quote) return;
+  if (!quote || selectedPool?.migrated) return;
   const browserWindow = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
   const provider = (browserWindow.phantom?.solana || browserWindow.solana) as { connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown> } | undefined;
   if (!provider?.connect || !provider.signTransaction) { tradeStatus.textContent = 'A compatible Solana wallet extension is required to trade.'; return; }
@@ -155,15 +186,30 @@ async function loadMarket(data: ConfigFile) {
       if (!refreshed) { selectedPool = null; tradePanel.hidden = true; clearTradeQuote(); }
       else {
         selectedPool = refreshed;
-        (document.getElementById('proof-progress') as HTMLElement).textContent = `${Math.round(refreshed.progress * 100)}% of 10 SOL graduation threshold`;
+        (document.getElementById('proof-progress') as HTMLElement).textContent = refreshed.migrated ? 'Graduated to DAMM v2' : `${Math.round(refreshed.progress * 100)}% of 10 SOL graduation threshold`;
+        quoteButton.disabled = refreshed.migrated;
+        if (refreshed.migrated) { clearTradeQuote(); tradeStatus.textContent = 'Graduated to Meteora DAMM v2. Curve trading is closed.'; }
       }
     }
     count.textContent = `${pools.length} token${pools.length === 1 ? '' : 's'}`;
     renderMarket();
+    void loadIndex();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not load devnet pools.';
     empty.querySelector('p')!.textContent = `Devnet market read failed: ${message}`;
   }
+}
+
+async function loadIndex() {
+  try {
+    const response = await fetch('/devnet-index.json', { cache: 'no-store' });
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
+    const snapshot = await response.json() as { network: string; indexedAt: string; pools: IndexedPool[] };
+    if (snapshot.network !== 'devnet' || !Array.isArray(snapshot.pools) || !Number.isFinite(Date.parse(snapshot.indexedAt))) return;
+    indexedAt = snapshot.indexedAt;
+    indexedPools = new Map(snapshot.pools.filter((item) => item.pool && item.mint && /^\d+$/.test(item.quoteVolumeLamports) && Array.isArray(item.recentTrades)).map((item) => [item.pool, item]));
+    if (selectedPool) renderHistory();
+  } catch { /* An unavailable snapshot must not block the live chain market. */ }
 }
 
 async function readMetadata(url: string, name: string, symbol: string, description: string) {
