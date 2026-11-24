@@ -27,3 +27,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ## Unslop
 
 The prior design pass was adapted from [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), CC BY 4.0. Its influence and attribution remain in `unslop.css`.
+
+## Typefaces
+
+[Overused Grotesk](https://github.com/RandomMaerks/Overused-Grotesk) by Bao Nguyen / RandomMaerks and [Newsreader](https://github.com/productiontype/NewsReader) by Production Type are licensed under the SIL Open Font License 1.1. Noxmint uses Overused Grotesk for interface text and Newsreader for editorial display text. Copies of their licenses are included in `public/fonts/`.
