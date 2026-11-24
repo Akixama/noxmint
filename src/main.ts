@@ -20,6 +20,7 @@ let quoteRequest = 0;
 type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolumeLamports: string; complete: boolean; recentTrades: Array<{ signature: string; side: 'buy' | 'sell'; baseAmountRaw: string; quoteAmountLamports: string }> };
 let indexedAt = '';
 let indexedPools = new Map<string, IndexedPool>();
+let marketFilter: 'all' | 'live' | 'graduated' = 'all';
 const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || 'https://api.devnet.solana.com';
 const tradePanel = document.getElementById('trade-panel') as HTMLFormElement;
 const tradeStatus = document.getElementById('trade-status') as HTMLParagraphElement;
@@ -40,21 +41,47 @@ function formatRaw(raw: string, decimals: number) {
   return fraction ? `${whole}.${fraction}` : whole;
 }
 
+function formatTradeAmount(raw: string, decimals: number) {
+  const exact = formatRaw(raw, decimals);
+  const value = Number(exact);
+  if (!Number.isFinite(value)) return exact;
+  return new Intl.NumberFormat('en-US', { notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: value < 1 ? 6 : value < 1000 ? 4 : 2 }).format(value);
+}
+
 function renderHistory() {
-  const status = document.getElementById('trade-history-status') as HTMLSpanElement;
+  const status = document.getElementById('trade-history-status') as HTMLElement;
   const list = document.getElementById('trade-history-list') as HTMLDivElement;
   list.replaceChildren();
   const indexed = selectedPool && indexedPools.get(selectedPool.pool);
-  if (!indexed || indexed.mint !== selectedPool?.mint) { status.textContent = 'Indexing pending'; return; }
+  const volume = document.getElementById('trade-stat-volume') as HTMLElement;
+  const swaps = document.getElementById('trade-stat-swaps') as HTMLElement;
+  if (!indexed || indexed.mint !== selectedPool?.mint) {
+    status.textContent = 'Indexing pending'; volume.textContent = '—'; swaps.textContent = '—';
+    list.textContent = 'Recent trades will appear when the devnet index updates.';
+    return;
+  }
   const time = new Date(indexedAt).toLocaleString();
-  status.textContent = `${indexed.tradeCount} indexed swaps · ${formatRaw(indexed.quoteVolumeLamports, 9)} SOL volume · ${indexed.complete ? '' : 'partial · '}as of ${time}`;
+  status.textContent = `${indexed.complete ? 'Updated' : 'Partial index · updated'} ${time}`;
+  const exactVolume = formatRaw(indexed.quoteVolumeLamports, 9);
+  volume.textContent = `${Number(exactVolume).toLocaleString('en-US', { maximumFractionDigits: 2 })} SOL`;
+  volume.title = `${exactVolume} SOL`;
+  swaps.textContent = String(indexed.tradeCount);
   for (const trade of indexed.recentTrades.slice(0, 5)) {
     if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(trade.signature)) continue;
     const link = document.createElement('a');
     link.href = `https://solscan.io/tx/${encodeURIComponent(trade.signature)}?cluster=devnet`;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.textContent = `${trade.side === 'buy' ? 'Buy' : 'Sell'} · ${formatRaw(trade.baseAmountRaw, 6)} ${selectedPool?.symbol || 'tokens'} · ${formatRaw(trade.quoteAmountLamports, 9)} SOL ↗`;
+    link.title = `${trade.side === 'buy' ? 'Buy' : 'Sell'} · ${formatRaw(trade.baseAmountRaw, 6)} ${selectedPool?.symbol || 'tokens'} · ${formatRaw(trade.quoteAmountLamports, 9)} SOL`;
+    link.setAttribute('aria-label', link.title);
+    const side = document.createElement('span');
+    side.className = `trade-side ${trade.side}`;
+    side.textContent = trade.side === 'buy' ? 'Buy' : 'Sell';
+    const amount = document.createElement('span');
+    amount.textContent = `${formatTradeAmount(trade.baseAmountRaw, 6)} ${selectedPool?.symbol || 'tokens'}`;
+    const sol = document.createElement('strong');
+    sol.textContent = `${formatTradeAmount(trade.quoteAmountLamports, 9)} SOL ↗`;
+    link.append(side, amount, sol);
     list.append(link);
   }
 }
@@ -64,13 +91,19 @@ function selectPool(pool: (typeof marketPools)[number]) {
   clearTradeQuote();
   tradePanel.hidden = false;
   (document.getElementById('trade-title') as HTMLElement).textContent = pool.name || `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
-  (document.getElementById('trade-pool') as HTMLParagraphElement).textContent = `${pool.symbol ? `${pool.symbol} · ` : ''}${pool.fee}% fixed curve · ${pool.pool}`;
+  (document.getElementById('trade-avatar') as HTMLElement).textContent = (pool.symbol || pool.name || 'N').slice(0, 1).toUpperCase();
+  (document.getElementById('trade-pool') as HTMLParagraphElement).textContent = `$${pool.symbol || 'TOKEN'} · ${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)} · ${pool.fee}% fixed fee`;
+  (document.getElementById('trade-stage') as HTMLElement).textContent = pool.migrated ? 'Graduated' : 'On the curve';
+  (document.getElementById('trade-stat-stage') as HTMLElement).textContent = pool.migrated ? 'Graduated' : `${Math.round(pool.progress * 100)}% to graduation`;
   (document.getElementById('proof-mint') as HTMLElement).textContent = pool.mint;
   (document.getElementById('proof-creator') as HTMLElement).textContent = pool.creator;
   (document.getElementById('proof-config') as HTMLElement).textContent = pool.config;
   (document.getElementById('proof-fee') as HTMLElement).textContent = `${pool.fee}% fixed · 30% creator / 70% platform`;
   (document.getElementById('proof-progress') as HTMLElement).textContent = pool.migrated ? 'Graduated to DAMM v2' : `${Math.round(pool.progress * 100)}% of 10 SOL graduation threshold`;
   (document.getElementById('trade-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
+  (document.getElementById('graduated-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
+  (document.getElementById('trade-graduated') as HTMLDivElement).hidden = !pool.migrated;
+  (document.getElementById('trade-workflow') as HTMLDivElement).hidden = pool.migrated;
   quoteButton.disabled = pool.migrated;
   tradeStatus.textContent = pool.migrated ? 'Graduated to Meteora DAMM v2. Curve trading is closed; use the explorer to inspect the migrated pool.' : 'Trades are public on Solana devnet. Get a live quote before signing.';
   renderHistory();
@@ -79,35 +112,55 @@ function selectPool(pool: (typeof marketPools)[number]) {
 }
 
 function renderMarket() {
-  const market = document.querySelector('.market-window') as HTMLDivElement;
+  const market = document.getElementById('market-list') as HTMLDivElement;
   market.querySelectorAll('.market-row').forEach((row) => row.remove());
   const query = (document.getElementById('market-search') as HTMLInputElement).value.trim().toLowerCase();
   const order = (document.getElementById('market-sort') as HTMLSelectElement).value;
-  const shown = marketPools.filter((pool) => [pool.name, pool.symbol, pool.mint, pool.pool].some((value) => value.toLowerCase().includes(query)));
+  (document.getElementById('market-sort') as HTMLSelectElement).hidden = marketPools.length < 2;
+  const shown = marketPools.filter((pool) => (marketFilter === 'all' || (marketFilter === 'graduated' ? pool.migrated : !pool.migrated)) && [pool.name, pool.symbol, pool.mint, pool.pool].some((value) => value.toLowerCase().includes(query)));
   shown.sort((a, b) => order === 'graduation' ? b.progress - a.progress : a.mint.localeCompare(b.mint));
+  if (selectedPool && !shown.some((pool) => pool.pool === selectedPool?.pool)) {
+    selectedPool = null;
+    tradePanel.hidden = true;
+    clearTradeQuote();
+  }
   const empty = document.getElementById('market-empty') as HTMLDivElement;
   empty.hidden = shown.length > 0;
-  if (!shown.length && marketPools.length) empty.querySelector('p')!.textContent = 'No verified devnet pools match that address.';
+  if (!shown.length && marketPools.length) {
+    empty.querySelector('strong')!.textContent = query ? 'No matching launches' : marketFilter === 'live' ? 'No launches on the curve' : 'No graduated launches';
+    empty.querySelector('p')!.textContent = query ? 'Try a token name, ticker, or mint address.' : 'Verified launches will appear here when they reach this stage.';
+    empty.querySelector('a')!.hidden = true;
+  }
   for (const pool of shown) {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = `market-row${selectedPool?.pool === pool.pool ? ' selected' : ''}`;
     row.setAttribute('aria-label', `${pool.migrated ? 'Inspect graduated' : 'Trade'} ${pool.name || pool.mint} on verified ${pool.fee}% devnet curve`);
     row.addEventListener('click', () => selectPool(pool));
-    const values = [
-      `${pool.symbol ? `${pool.symbol} · ` : ''}${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`,
-      `${pool.fee}% fixed`,
-      `${pool.pool.slice(0, 7)}…${pool.pool.slice(-7)}`,
-      pool.migrated ? 'Graduated' : `${Math.round(pool.progress * 100)}%`,
-      pool.migrated ? 'DAMM v2' : 'Config verified',
-    ];
-    for (const value of values) { const cell = document.createElement('span'); cell.textContent = value; row.append(cell); }
+    const avatar = document.createElement('span'); avatar.className = 'token-avatar'; avatar.textContent = (pool.symbol || pool.name || 'N').slice(0, 1).toUpperCase();
+    const identity = document.createElement('span'); identity.className = 'market-identity';
+    const name = document.createElement('strong'); name.textContent = pool.name || `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
+    const meta = document.createElement('small'); meta.textContent = `$${pool.symbol || 'TOKEN'} · ${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
+    identity.append(name, meta);
+    const fee = document.createElement('span'); fee.className = 'market-fee'; fee.textContent = `${pool.fee}% fixed fee`;
+    const stage = document.createElement('span'); stage.className = `market-stage${pool.migrated ? ' graduated' : ''}`; stage.textContent = pool.migrated ? 'Graduated' : `${Math.round(pool.progress * 100)}% to graduation`;
+    const action = document.createElement('span'); action.className = 'market-action'; action.textContent = pool.migrated ? 'Inspect ↗' : 'Trade ↗';
+    row.append(avatar, identity, fee, stage, action);
     market.append(row);
   }
 }
 
 document.getElementById('market-search')?.addEventListener('input', renderMarket);
 document.getElementById('market-sort')?.addEventListener('change', renderMarket);
+document.querySelectorAll<HTMLButtonElement>('[data-market-filter]').forEach((filterButton) => filterButton.addEventListener('click', () => {
+  marketFilter = filterButton.dataset.marketFilter as typeof marketFilter;
+  document.querySelectorAll<HTMLButtonElement>('[data-market-filter]').forEach((item) => {
+    const active = item === filterButton;
+    item.classList.toggle('active', active);
+    item.setAttribute('aria-pressed', String(active));
+  });
+  renderMarket();
+}));
 for (const id of ['trade-side', 'trade-amount', 'trade-slippage']) document.getElementById(id)?.addEventListener('input', clearTradeQuote);
 tradePanel.addEventListener('submit', (event) => event.preventDefault());
 
@@ -187,6 +240,10 @@ async function loadMarket(data: ConfigFile) {
       else {
         selectedPool = refreshed;
         (document.getElementById('proof-progress') as HTMLElement).textContent = refreshed.migrated ? 'Graduated to DAMM v2' : `${Math.round(refreshed.progress * 100)}% of 10 SOL graduation threshold`;
+        (document.getElementById('trade-stage') as HTMLElement).textContent = refreshed.migrated ? 'Graduated' : 'On the curve';
+        (document.getElementById('trade-stat-stage') as HTMLElement).textContent = refreshed.migrated ? 'Graduated' : `${Math.round(refreshed.progress * 100)}% to graduation`;
+        (document.getElementById('trade-graduated') as HTMLDivElement).hidden = !refreshed.migrated;
+        (document.getElementById('trade-workflow') as HTMLDivElement).hidden = refreshed.migrated;
         quoteButton.disabled = refreshed.migrated;
         if (refreshed.migrated) { clearTradeQuote(); tradeStatus.textContent = 'Graduated to Meteora DAMM v2. Curve trading is closed.'; }
       }
