@@ -1,5 +1,7 @@
 # Noxmint
 
+**Short description:** Noxmint is a Solana launchpad for token launches with verifiable on-chain rules. Its devnet build supports public curve trading; private holdings are in development.
+
 Noxmint is an in-progress Solana launchpad for public launches and, later, private holdings. The current build contains the responsive product interface, launch draft and receipt, wallet connection, devnet SOL balance read, Meteora DBC config deployment script, a devnet pool creation path, and a market that reads pools under verified configs. Verified pools expose a devnet-only quote and wallet-signed swap panel. See [PRE_MAINNET.md](PRE_MAINNET.md) for the release gate.
 
 The interface uses a Noxmint-specific design pass based on [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), licensed CC BY 4.0. Its motion direction takes cues from [XBTwave's website advice](https://www.xbtwave.tools/): the first screen explains the launchpad and shows its central action. The monochrome signal visual, scroll entrances, and reactive launch receipt make the page active while keeping devnet and pending features explicit. The receipt's pointer spotlight adapts [React Bits' Spotlight Card](https://github.com/DavidHDev/react-bits/tree/main/src/content/Components/SpotlightCard); see `THIRD_PARTY_NOTICES.md`. Motion pauses offscreen and respects reduced-motion preferences.
@@ -14,6 +16,10 @@ npm run dev
 ```
 
 Open the local URL printed by Vite.
+
+## Vercel deployment
+
+The public devnet site is [noxmint.vercel.app](https://noxmint.vercel.app/). `vercel.json` fixes the Vite build and `dist` output; `.vercelignore` excludes the local operator key, receipts, database, environment files, and other private work from CLI uploads. The Vercel project is linked locally through ignored `.vercel/` metadata. Run `npx vercel deploy --prod` from this directory for a new production website deployment. This publishes a devnet interface, not a Solana mainnet release. `public/devnet-index.json` is a timestamped snapshot; refresh it with `npm run index:devnet` before a deployment when new devnet trades need to appear.
 
 To verify the Meteora configuration, run `npm run check:curve` and `npm run check:config`. The three fee configs are deployed on Solana devnet; their public addresses are in `public/devnet-configs.json`. `npm run setup:devnet` is idempotent and verifies existing configs before creating any missing ones. The isolated test operator key remains in ignored `.local/devnet-operator.json`. Never use that key for mainnet funds. Devnet SOL is available through [Solana's test faucet](https://faucet.solana.com/); use only its supported human or programmatic flows.
 
