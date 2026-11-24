@@ -2,7 +2,13 @@
   "network": "devnet",
   "rpcUrl": "configured outside this file",
   "operator": "8n61SgBxwiDD57tZrQywKSByoHrFxhnymzmPhk2Dc2Zc",
+  "creatorFeeShare": 80,
   "configs": {
+    "2": "33ZqAEkTqjrGGmBuPfByyDgVdJQ2T5EWpUz8CzVXsi8R",
+    "3": "6MEyttYWymwijEj37yD1ojzkuWfaxDLfzHM96m6ukp26",
+    "4": "FM2fGhzFmdBWhusDzN3uVKepGBXZTEvkKUyzFeESveHT"
+  },
+  "legacyConfigs": {
     "2": "9HYhVNd2ZXeY3dfTZL5UxxvhsBqfDEV5EZJxtK5TYMjd",
     "3": "BWscDUGaHd73RdKKPhiaKEQyTrMD2kYqt2J7ytNtjGvv",
     "4": "5274LKwdZKf6en2TLXWAEUBj9yJwXYVKzbJFobabesdS"

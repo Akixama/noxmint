@@ -39,7 +39,7 @@ export function buildNoxmintCurve(feePercent) {
       },
       dynamicFeeEnabled: false,
       collectFeeMode: CollectFeeMode.QuoteToken,
-      creatorTradingFeePercentage: 30,
+      creatorTradingFeePercentage: 80,
       poolCreationFee: 0,
       enableFirstSwapWithMinFee: false,
     },
@@ -55,9 +55,9 @@ export function buildNoxmintCurve(feePercent) {
     },
     liquidityDistribution: {
       partnerLiquidityPercentage: 0,
-      partnerPermanentLockedLiquidityPercentage: 70,
+      partnerPermanentLockedLiquidityPercentage: 20,
       creatorLiquidityPercentage: 0,
-      creatorPermanentLockedLiquidityPercentage: 30,
+      creatorPermanentLockedLiquidityPercentage: 80,
     },
     lockedVesting: {
       totalLockedVestingAmount: 0,

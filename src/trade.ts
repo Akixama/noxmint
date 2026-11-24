@@ -1,7 +1,7 @@
 import BN from 'bn.js';
 import { DynamicBondingCurveClient, SwapMode, getCurrentPoint } from '@meteora-ag/dynamic-bonding-curve-sdk';
 import { PublicKey } from '@solana/web3.js';
-import { devnetConnection, verifyConfig, type BrowserWallet, type LaunchFee } from './chain';
+import { devnetConnection, verifyConfig, type BrowserWallet, type LaunchFee, type CreatorFeeShare } from './chain';
 import { parseTokenAmount } from './amount.mjs';
 export { formatTokenAmount } from './amount.mjs';
 
@@ -11,6 +11,7 @@ export interface TradeQuote {
   configAddress: string;
   mint: string;
   fee: LaunchFee;
+  creatorFeeShare: CreatorFeeShare;
   side: TradeSide;
   inputAmount: string;
   amountInRaw: string;
@@ -21,11 +22,11 @@ export interface TradeQuote {
 }
 
 /** A quote is tied to a verified config and a live, unmigrated devnet pool. */
-export async function quoteDevnetTrade(rpcUrl: string, poolAddress: string, configAddress: string, fee: LaunchFee, side: TradeSide, inputAmount: string, slippageBps: number): Promise<TradeQuote> {
+export async function quoteDevnetTrade(rpcUrl: string, poolAddress: string, configAddress: string, fee: LaunchFee, creatorFeeShare: CreatorFeeShare, side: TradeSide, inputAmount: string, slippageBps: number): Promise<TradeQuote> {
   if (!Number.isInteger(slippageBps) || slippageBps < 10 || slippageBps > 500) throw new Error('Slippage must be between 0.1% and 5%.');
   const amountIn = parseTokenAmount(inputAmount, side === 'buy' ? 9 : 6);
   const connection = await devnetConnection(rpcUrl);
-  const { client, config } = await verifyConfig(connection, configAddress, fee);
+  const { client, config } = await verifyConfig(connection, configAddress, fee, creatorFeeShare);
   const poolKey = new PublicKey(poolAddress);
   const pool = await client.state.getPool(poolKey);
   if (!pool || !pool.poolState.config.equals(new PublicKey(configAddress))) throw new Error('Pool does not belong to the verified Noxmint config.');
@@ -48,6 +49,7 @@ export async function quoteDevnetTrade(rpcUrl: string, poolAddress: string, conf
     configAddress,
     mint: pool.poolState.baseMint.toBase58(),
     fee,
+    creatorFeeShare,
     side,
     inputAmount,
     amountInRaw: amountIn.toString(),
@@ -61,7 +63,7 @@ export async function quoteDevnetTrade(rpcUrl: string, poolAddress: string, conf
 /** Recheck the quote, then request a wallet signature and confirm the devnet swap. */
 export async function executeDevnetTrade(wallet: BrowserWallet, rpcUrl: string, accepted: TradeQuote) {
   if (Date.now() - accepted.quotedAt > 30_000) throw new Error('Quote expired. Refresh it before trading.');
-  const fresh = await quoteDevnetTrade(rpcUrl, accepted.pool, accepted.configAddress, accepted.fee, accepted.side, accepted.inputAmount, accepted.slippageBps);
+  const fresh = await quoteDevnetTrade(rpcUrl, accepted.pool, accepted.configAddress, accepted.fee, accepted.creatorFeeShare, accepted.side, accepted.inputAmount, accepted.slippageBps);
   if (new BN(fresh.minimumAmountOutRaw).lt(new BN(accepted.minimumAmountOutRaw))) throw new Error('The market moved beyond the accepted quote. Refresh it before trading.');
   if (fresh.mint !== accepted.mint || fresh.amountInRaw !== accepted.amountInRaw) throw new Error('Pool or amount changed. Refresh the quote.');
   const connection = await devnetConnection(rpcUrl);

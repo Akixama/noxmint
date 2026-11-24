@@ -9,11 +9,11 @@ import type { TradeQuote } from './trade';
 // Keep the product shell independent of SDK loading. The chain code is imported
 // only after a deliberate devnet launch action and a deployed config is found.
 type Fee = 2 | 3 | 4;
-type ConfigFile = { network: 'devnet'; configs: Record<string, string> };
+type ConfigFile = { network: 'devnet'; creatorFeeShare: 80; configs: Record<string, string>; legacyConfigs?: Record<string, string> };
 const button = document.getElementById('deploy-button') as HTMLButtonElement;
 const status = document.getElementById('deploy-status') as HTMLParagraphElement;
 let configs: ConfigFile | null = null;
-let marketPools: Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; progress: number; migrated: boolean }> = [];
+let marketPools: Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; progress: number; migrated: boolean }> = [];
 let selectedPool: (typeof marketPools)[number] | null = null;
 let acceptedQuote: TradeQuote | null = null;
 let quoteRequest = 0;
@@ -98,7 +98,7 @@ function selectPool(pool: (typeof marketPools)[number]) {
   (document.getElementById('proof-mint') as HTMLElement).textContent = pool.mint;
   (document.getElementById('proof-creator') as HTMLElement).textContent = pool.creator;
   (document.getElementById('proof-config') as HTMLElement).textContent = pool.config;
-  (document.getElementById('proof-fee') as HTMLElement).textContent = `${pool.fee}% fixed · 30% creator / 70% platform`;
+  (document.getElementById('proof-fee') as HTMLElement).textContent = `${pool.fee}% fixed · ${pool.creatorFeeShare}% creator / ${100 - pool.creatorFeeShare}% Noxmint of non-protocol fees`;
   (document.getElementById('proof-progress') as HTMLElement).textContent = pool.migrated ? 'Graduated to DAMM v2' : `${Math.round(pool.progress * 100)}% of 10 SOL graduation threshold`;
   (document.getElementById('trade-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
   (document.getElementById('graduated-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
@@ -176,7 +176,7 @@ quoteButton.addEventListener('click', async () => {
     const amount = (document.getElementById('trade-amount') as HTMLInputElement).value.trim();
     const slippage = Number((document.getElementById('trade-slippage') as HTMLSelectElement).value);
     const configAddress = selectedPool.config;
-    const quote = await quoteDevnetTrade(rpcUrl, selectedPool.pool, configAddress, selectedPool.fee, side, amount, slippage);
+    const quote = await quoteDevnetTrade(rpcUrl, selectedPool.pool, configAddress, selectedPool.fee, selectedPool.creatorFeeShare, side, amount, slippage);
     if (request !== quoteRequest || selectedPool.pool !== quote.pool) return;
     acceptedQuote = quote;
     const unit = side === 'buy' ? 'tokens' : 'SOL';
@@ -219,10 +219,11 @@ async function loadConfigs() {
     const response = await fetch('/devnet-configs.json', { cache: 'no-store' });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
     const data = await response.json() as ConfigFile;
-    if (data.network !== 'devnet' || !['2', '3', '4'].every((fee) => typeof data.configs?.[fee] === 'string')) return;
+    if (data.network !== 'devnet' || data.creatorFeeShare !== 80 || !['2', '3', '4'].every((fee) => typeof data.configs?.[fee] === 'string')) return;
     configs = data;
     button.disabled = false;
     status.textContent = 'Devnet configs are available. Review the launch draft, connect a wallet, and supply a metadata URL before creating a token.';
+    await loadIndex();
     void loadMarket(data);
   } catch { /* The app remains a draft while configs are absent. */ }
 }
@@ -232,7 +233,7 @@ async function loadMarket(data: ConfigFile) {
   const count = document.getElementById('launch-count') as HTMLSpanElement;
   try {
     const { listVerifiedPools } = await import('./chain');
-    const pools = await listVerifiedPools(rpcUrl, data.configs);
+    const pools = await listVerifiedPools(rpcUrl, data);
     marketPools = pools;
     if (selectedPool) {
       const refreshed = pools.find((pool) => pool.pool === selectedPool?.pool);
@@ -249,11 +250,16 @@ async function loadMarket(data: ConfigFile) {
       }
     }
     count.textContent = `${pools.length} token${pools.length === 1 ? '' : 's'}`;
+    (document.getElementById('market-source') as HTMLElement).textContent = 'Live devnet';
     renderMarket();
-    void loadIndex();
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not load devnet pools.';
-    empty.querySelector('p')!.textContent = `Devnet market read failed: ${message}`;
+    if (marketPools.length) {
+      (document.getElementById('market-source') as HTMLElement).textContent = `Last indexed · live RPC unavailable`;
+    } else {
+      (document.getElementById('market-source') as HTMLElement).textContent = 'RPC unavailable';
+      empty.querySelector('p')!.textContent = `Devnet market read failed: ${message}`;
+    }
   }
 }
 
@@ -261,10 +267,20 @@ async function loadIndex() {
   try {
     const response = await fetch('/devnet-index.json', { cache: 'no-store' });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
-    const snapshot = await response.json() as { network: string; indexedAt: string; pools: IndexedPool[] };
+    const snapshot = await response.json() as { network: string; indexedAt: string; market?: typeof marketPools; pools: IndexedPool[] };
     if (snapshot.network !== 'devnet' || !Array.isArray(snapshot.pools) || !Number.isFinite(Date.parse(snapshot.indexedAt))) return;
     indexedAt = snapshot.indexedAt;
     indexedPools = new Map(snapshot.pools.filter((item) => item.pool && item.mint && /^\d+$/.test(item.quoteVolumeLamports) && Array.isArray(item.recentTrades)).map((item) => [item.pool, item]));
+    if (configs && Array.isArray(snapshot.market)) {
+      const knownConfigs = new Map<string, { fee: number; share: number }>([...Object.entries(configs.configs).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 80 }]), ...Object.entries(configs.legacyConfigs || {}).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 30 }])]);
+      marketPools = snapshot.market.filter((pool) => {
+        const expected = knownConfigs.get(pool.config);
+        return expected?.fee === pool.fee && expected.share === pool.creatorFeeShare && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool.mint) && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool.pool) && typeof pool.migrated === 'boolean' && Number.isFinite(pool.progress);
+      });
+      (document.getElementById('launch-count') as HTMLElement).textContent = `${marketPools.length} token${marketPools.length === 1 ? '' : 's'}`;
+      (document.getElementById('market-source') as HTMLElement).textContent = `Indexed ${new Date(snapshot.indexedAt).toLocaleString()}`;
+      renderMarket();
+    }
     if (selectedPool) renderHistory();
   } catch { /* An unavailable snapshot must not block the live chain market. */ }
 }

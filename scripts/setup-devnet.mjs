@@ -20,7 +20,7 @@ const EXPECTED_THRESHOLD = '10000000000';
 const EXPECTED_SQRT_PRICE = '116667453374270317';
 const EXPECTED_LIQUIDITY = '43750295283781162406906526688341';
 
-function assertConfig(config, fee) {
+function assertConfig(config, fee, creatorShare) {
   if (!config) throw new Error(`${fee}% config is absent on devnet.`);
   const numerator = Math.round(fee * FEE_DENOMINATOR / 100);
   if (!config.poolFees.baseFee.cliffFeeNumerator.eqn(numerator) || config.poolFees.baseFee.firstFactor !== 0) throw new Error(`${fee}% config has unexpected curve fees.`);
@@ -29,8 +29,8 @@ function assertConfig(config, fee) {
   if (config.preMigrationTokenSupply.toString() !== EXPECTED_SUPPLY || config.postMigrationTokenSupply.toString() !== EXPECTED_SUPPLY) throw new Error(`${fee}% config has unexpected supply.`);
   if (config.migrationQuoteThreshold.toString() !== EXPECTED_THRESHOLD) throw new Error(`${fee}% config has unexpected graduation threshold.`);
   if (config.curve[0]?.sqrtPrice.toString() !== EXPECTED_SQRT_PRICE || config.curve[0]?.liquidity.toString() !== EXPECTED_LIQUIDITY) throw new Error(`${fee}% config has an unexpected curve.`);
-  if (config.partnerLiquidityPercentage !== 0 || config.creatorLiquidityPercentage !== 0 || config.partnerPermanentLockedLiquidityPercentage + config.creatorPermanentLockedLiquidityPercentage !== 100) throw new Error(`${fee}% config does not permanently lock all liquidity.`);
-  if (!config.quoteMint.equals(quoteMint) || config.creatorTradingFeePercentage !== 30) throw new Error(`${fee}% config has unexpected quote mint or creator fee split.`);
+  if (config.partnerLiquidityPercentage !== 0 || config.creatorLiquidityPercentage !== 0 || config.partnerPermanentLockedLiquidityPercentage !== 100 - creatorShare || config.creatorPermanentLockedLiquidityPercentage !== creatorShare) throw new Error(`${fee}% config does not permanently lock liquidity in the expected split.`);
+  if (!config.quoteMint.equals(quoteMint) || config.creatorTradingFeePercentage !== creatorShare) throw new Error(`${fee}% config has unexpected quote mint or creator fee split.`);
 }
 
 async function loadOperator() {
@@ -55,16 +55,19 @@ async function main() {
   console.log(`Network: devnet`);
   console.log(`Operator public key: ${operator.publicKey.toBase58()}`);
   const existing = await readFile(configsPath, 'utf8').then(JSON.parse).catch(() => ({}));
-  const result = { network: 'devnet', rpcUrl: 'configured outside this file', operator: operator.publicKey.toBase58(), configs: existing.configs || {} };
+  const alreadyUpdated = existing.creatorFeeShare === 80;
+  const result = { network: 'devnet', rpcUrl: 'configured outside this file', operator: operator.publicKey.toBase58(), creatorFeeShare: 80, configs: alreadyUpdated ? existing.configs || {} : {}, legacyConfigs: alreadyUpdated ? existing.legacyConfigs || {} : existing.configs || {} };
   if (deploy) {
     const balance = await connection.getBalance(operator.publicKey);
     if (balance < 300_000_000) throw new Error(`Operator has ${(balance / 1e9).toFixed(4)} devnet SOL. Fund ${operator.publicKey.toBase58()} with at least 0.3 devnet SOL, then rerun.`);
   }
   for (const fee of FEE_TIERS) {
+    const old = result.legacyConfigs[String(fee)];
+    if (old) assertConfig(await client.state.getPoolConfig(old), fee, 30);
     const known = result.configs[String(fee)];
     if (known) {
       const onChain = await client.state.getPoolConfig(known);
-      assertConfig(onChain, fee);
+      assertConfig(onChain, fee, 80);
       console.log(`${fee}% verified on chain: ${known}`);
       continue;
     }
@@ -83,7 +86,7 @@ async function main() {
     if (!deploy) continue;
     const signature = await sendAndConfirmTransaction(connection, transaction, [operator, config], { commitment: 'confirmed' });
     const onChain = await client.state.getPoolConfig(config.publicKey);
-    assertConfig(onChain, fee);
+    assertConfig(onChain, fee, 80);
     result.configs[String(fee)] = config.publicKey.toBase58();
     await mkdir(dirname(configsPath), { recursive: true });
     await writeFile(configsPath, `${JSON.stringify(result, null, 2)}\n`);

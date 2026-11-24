@@ -12,6 +12,23 @@ const databasePath = join(localDir, 'devnet-trades.sqlite');
 const snapshotPath = join(root, 'public', 'devnet-index.json');
 const devnetGenesis = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 const maxSignaturesPerPool = 10_000;
+const tokenMetadataProgram = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
+
+function readTokenIdentity(account, mint) {
+  if (!account || !account.owner.equals(tokenMetadataProgram) || account.data[0] !== 4 || account.data.length < 73) return null;
+  if (!new PublicKey(account.data.subarray(33, 65)).equals(mint)) return null;
+  let offset = 65;
+  const read = (maximum) => {
+    if (offset + 4 > account.data.length) return null;
+    const length = account.data.readUInt32LE(offset); offset += 4;
+    if (length > maximum || offset + length > account.data.length) return null;
+    const value = new TextDecoder().decode(account.data.subarray(offset, offset + length)).replace(/\0+$/, '').trim();
+    offset += length;
+    return value;
+  };
+  const name = read(32), symbol = read(10);
+  return name && symbol ? { name, symbol } : null;
+}
 
 function tokenAmount(balances, accountIndex, mint) {
   const item = balances?.find((entry) => entry.accountIndex === accountIndex && entry.mint === mint);
@@ -61,12 +78,21 @@ async function main() {
   const saveTrade = db.prepare('INSERT OR IGNORE INTO trades(pool,signature,slot,block_time,side,base_amount,quote_amount) VALUES(?,?,?,?,?,?,?)');
   const client = new DynamicBondingCurveClient(connection, 'confirmed');
   const pools = [];
-  for (const fee of [2, 3, 4]) {
-    const configAddress = published.configs?.[String(fee)];
+  const market = [];
+  for (const [configs, creatorShare] of [[published.configs, 80], [published.legacyConfigs, 30]]) for (const fee of [2, 3, 4]) {
+    const configAddress = configs?.[String(fee)];
     if (!configAddress) continue;
     const config = await client.state.getPoolConfig(configAddress);
-    if (!config || config.poolFees.baseFee.cliffFeeNumerator.toString(10) !== String(fee * 10_000_000)) throw new Error(`${fee}% config failed on-chain verification.`);
-    pools.push(...await client.state.getPoolsByConfig(configAddress));
+    if (!config || config.poolFees.baseFee.cliffFeeNumerator.toString(10) !== String(fee * 10_000_000) || config.creatorTradingFeePercentage !== creatorShare) throw new Error(`${fee}% config failed on-chain verification.`);
+    for (const pool of await client.state.getPoolsByConfig(configAddress)) {
+      pools.push(pool);
+      const mint = pool.account.poolState.baseMint;
+      const [metadataAddress] = PublicKey.findProgramAddressSync([Buffer.from('metadata'), tokenMetadataProgram.toBuffer(), mint.toBuffer()], tokenMetadataProgram);
+      const identity = readTokenIdentity(await connection.getAccountInfo(metadataAddress), mint);
+      const migrated = pool.account.poolState.isMigrated !== 0;
+      const progress = migrated ? 1 : await client.state.getPoolQuoteTokenCurveProgress(pool.publicKey);
+      market.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: pool.publicKey.toBase58(), creator: pool.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare: creatorShare, progress, migrated });
+    }
   }
   const summaries = [];
   for (const pool of pools) {
@@ -104,7 +130,7 @@ async function main() {
     console.log(`${address}: ${rows.length} swaps, ${quoteVolume} quote lamports, ${unavailable} unavailable and ${unresolved} ambiguous transactions${truncated ? ', history truncated' : ''}`);
   }
   db.close();
-  const snapshot = { network: 'devnet', indexedAt: new Date().toISOString(), source: 'confirmed on-chain pool vault deltas', pools: summaries };
+  const snapshot = { network: 'devnet', indexedAt: new Date().toISOString(), source: 'confirmed on-chain pool vault deltas', market, pools: summaries };
   await writeFile(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
   console.log(`Wrote ${snapshotPath}`);
 }

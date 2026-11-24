@@ -16,9 +16,8 @@
     $('receipt-name').textContent = name || 'Your token';
     $('receipt-symbol').textContent = `$${symbol || 'TICKER'}`;
     $('receipt-avatar').textContent = (symbol || name || 'N').charAt(0).toUpperCase();
-    $('receipt-description').textContent = descriptionInput.value.trim() || 'Your one-line description appears here.';
+    $('receipt-description').textContent = descriptionInput.value.trim() || 'Your idea starts here. Add a name and description to see it take shape.';
     $('receipt-fee').textContent = `${fee()}% proposed`;
-    $('proof-sample-token').textContent = `${symbol ? '$' + symbol : 'Your token'} · devnet`;
   }
 
   form.addEventListener('input', updateReceipt);
@@ -44,8 +43,9 @@
     symbolInput.value = symbol;
     updateReceipt();
     receipt.classList.add('reviewed');
-    $('receipt-footer').textContent = 'Draft reviewed. No wallet signature or transaction was requested. Open Devnet integration tools to create the token when configs are available.';
-    receipt.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
+    $('receipt-footer').textContent = 'Preview ready. Add your hosted metadata URL in step 02, then review the devnet transaction in your wallet.';
+    $('launch-step').open = true;
+    $('launch-step').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
   });
   function fail(message, input) { $('form-error').textContent = message; $('form-error').hidden = false; input.focus(); }
 
