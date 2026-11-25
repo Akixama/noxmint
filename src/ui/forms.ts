@@ -106,7 +106,7 @@ export function initWallet(rpcUrl: string) {
       const response = await wallet.connect();
       connectedWallet = response.publicKey.toString();
       $('wallet-address').textContent = `${connectedWallet.slice(0, 6)}…${connectedWallet.slice(-6)}`;
-      $('wallet-address').title = connectedWallet;
+      $('wallet-address').setAttribute('data-tip', connectedWallet);
       $('wallet-status').textContent = 'Connected';
       $('connect-button').textContent = `${connectedWallet.slice(0, 4)}…${connectedWallet.slice(-4)}`;
       $('wallet-connect-button').textContent = 'Refresh balance';

@@ -6,6 +6,7 @@ import { ago, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, mo
 import { SUPPLY, curveMcap, isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
 import type { ChartMode, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
+import { enhanceSelect } from './ui/select';
 
 // Solana and Meteora SDK modules expect Buffer in browser globals.
 (globalThis as typeof globalThis & { Buffer: typeof Buffer }).Buffer = Buffer;
@@ -91,7 +92,7 @@ function card(l: Launch, index: number) {
         <strong>${escapeHtml(l.name)}</strong>
         <span><span class="mono">$${escapeHtml(l.symbol)}</span>${l.createdAt ? ` · ${ago(l.createdAt).replace(' ago', '')}` : ''}${fresh}</span>
       </div>
-      <div class="lc-moon" title="${pct}% of the curve filled">${moonDisc(l.migrated ? 1 : l.progress)}<b>${l.migrated ? 'Full' : `${pct}%`}</b></div>
+      <div class="lc-moon" aria-label="${pct}% of the curve filled">${moonDisc(l.migrated ? 1 : l.progress)}<b>${l.migrated ? 'Full' : `${pct}%`}</b></div>
     </div>
     <div class="lc-chart">${miniCurve(l.progress, l.migrated)}<span class="lc-stage">${stage}</span></div>
     <div class="lc-raise"><strong>${fmt(raised, 2)}<span class="unit">SOL</span></strong><span>${l.migrated ? 'moved to DAMM v2' : `${fmt(10 - raised, 2)} SOL to graduate`}</span></div>
@@ -260,7 +261,7 @@ function renderToken(mint: string) {
   if (l.sample) meta.append(badge('sample', 'Sample'));
   if (!l.sample) {
     const copy = document.createElement('button');
-    copy.type = 'button'; copy.className = 'copy'; copy.title = 'Copy mint address';
+    copy.type = 'button'; copy.className = 'copy'; copy.setAttribute('aria-label', 'Copy mint address');
     copy.innerHTML = `${short(l.mint)} <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>`;
     copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(l.mint); copy.firstChild!.textContent = 'Copied '; setTimeout(() => (copy.firstChild!.textContent = `${short(l.mint)} `), 1400); } catch { /* clipboard unavailable */ } });
     meta.append(copy);
@@ -664,6 +665,7 @@ const header = $('site-header');
 addEventListener('scroll', () => header.classList.toggle('scrolled', scrollY > 8), { passive: true });
 $('market-search').addEventListener('input', renderDiscover);
 $('market-sort').addEventListener('change', renderDiscover);
+document.querySelectorAll<HTMLSelectElement>('select').forEach(enhanceSelect);
 document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) => button.addEventListener('click', () => {
   marketFilter = button.dataset.filter as typeof marketFilter;
   document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => { b.classList.toggle('active', b === button); b.setAttribute('aria-pressed', String(b === button)); });

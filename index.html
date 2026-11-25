@@ -29,7 +29,7 @@
         <a href="#/how" data-nav="how">How it works</a>
       </nav>
       <div class="header-actions">
-        <span class="chain-chip" title="Latest confirmed devnet slot"><span class="radar" aria-hidden="true"></span>Devnet <strong class="mono num" id="slot">…</strong></span>
+        <span class="chain-chip" data-tip="Latest confirmed devnet slot"><span class="radar" aria-hidden="true"></span>Devnet <strong class="mono num" id="slot">…</strong></span>
         <button type="button" class="button button-primary button-small" id="connect-button">Connect wallet</button>
       </div>
     </header>
@@ -210,7 +210,7 @@
                       <label><input type="radio" name="trade-side" value="sell" /><span>Sell</span></label>
                     </div>
                     <label class="field">Amount<div class="amount-wrap"><input id="trade-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.1" /><span id="trade-unit">SOL</span></div></label>
-                    <label class="field">Max slippage<select id="trade-slippage" class="select" style="width: 100%"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="300">3%</option><option value="500">5%</option></select></label>
+                    <label class="field">Max slippage<select id="trade-slippage" class="select dd-full"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="300">3%</option><option value="500">5%</option></select></label>
                     <div class="quote" id="trade-quote" hidden><span>You receive about</span><strong id="trade-output">—</strong><span>At least</span><strong id="trade-minimum">—</strong></div>
                     <div class="ticket-actions">
                       <button class="button button-quiet" id="trade-quote-button" type="button">Get live quote</button>
