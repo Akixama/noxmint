@@ -4,11 +4,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { get, put } from '@vercel/blob';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const localDir = join(root, '.local');
-const rpcUrl = process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com';
-const databasePath = join(localDir, 'devnet-trades.sqlite');
+const rpcUrl = process.env.SOLANA_RPC_URL || process.env.HELIUS_DEVNET_RPC_URL || 'https://api.devnet.solana.com';
 const snapshotPath = join(root, 'public', 'devnet-index.json');
 const devnetGenesis = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 const maxSignaturesPerPool = 10_000;
@@ -64,13 +63,20 @@ function decodeTrade(transaction, pool, programId) {
   };
 }
 
-async function main() {
+export async function runIndex(options = {}) {
+  const localDir = options.stateDir || join(root, '.local');
+  const publishBlob = options.publishBlob || process.env.NOXMINT_BLOB_INDEX === '1';
+  const databasePath = join(localDir, 'devnet-trades.sqlite');
   if (new URL(rpcUrl).protocol !== 'https:') throw new Error('A secure devnet RPC is required.');
   const connection = new Connection(rpcUrl, 'confirmed');
   if (await connection.getGenesisHash() !== devnetGenesis) throw new Error('RPC is not Solana devnet.');
   const published = JSON.parse(await readFile(join(root, 'public', 'devnet-configs.json'), 'utf8'));
   if (published.network !== 'devnet') throw new Error('Config file is not for devnet.');
   await mkdir(localDir, { recursive: true });
+  if (options.stateDir && process.env.BLOB_READ_WRITE_TOKEN) {
+    const stored = await get('index/devnet-trades.sqlite', { access: 'public', useCache: false });
+    if (stored?.statusCode === 200) await writeFile(databasePath, Buffer.from(await new Response(stored.stream).arrayBuffer()));
+  }
   const db = new DatabaseSync(databasePath);
   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS scanned (pool TEXT NOT NULL, signature TEXT NOT NULL, slot INTEGER NOT NULL, status TEXT NOT NULL, PRIMARY KEY(pool, signature)); CREATE TABLE IF NOT EXISTS trades (pool TEXT NOT NULL, signature TEXT NOT NULL, slot INTEGER NOT NULL, block_time INTEGER, side TEXT NOT NULL, base_amount TEXT NOT NULL, quote_amount TEXT NOT NULL, PRIMARY KEY(pool, signature));');
   const known = db.prepare('SELECT 1 FROM scanned WHERE pool=? AND signature=?');
@@ -131,8 +137,20 @@ async function main() {
   }
   db.close();
   const snapshot = { network: 'devnet', indexedAt: new Date().toISOString(), source: 'confirmed on-chain pool vault deltas', market, pools: summaries };
-  await writeFile(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
-  console.log(`Wrote ${snapshotPath}`);
+  const serialized = `${JSON.stringify(snapshot, null, 2)}\n`;
+  if (!options.stateDir) {
+    await writeFile(snapshotPath, serialized);
+    console.log(`Wrote ${snapshotPath}`);
+  }
+  if (publishBlob) {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) throw new Error('Blob store is not configured.');
+    const priorDb = await get('index/devnet-trades.sqlite', { access: 'public', useCache: false });
+    const priorJson = await get('index/devnet.json', { access: 'public', useCache: false });
+    await put('index/devnet-trades.sqlite', await readFile(databasePath), { access: 'public', addRandomSuffix: false, contentType: 'application/octet-stream', ...(priorDb ? { ifMatch: priorDb.blob.etag.replace(/^W\//, '') } : {}) });
+    await put('index/devnet.json', serialized, { access: 'public', addRandomSuffix: false, contentType: 'application/json', ...(priorJson ? { ifMatch: priorJson.blob.etag.replace(/^W\//, '') } : {}) });
+    console.log('Published durable devnet index to Blob.');
+  }
+  return snapshot;
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) runIndex().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -4,10 +4,12 @@
   const nameInput = $('token-name');
   const symbolInput = $('token-symbol');
   const descriptionInput = $('token-description');
+  const imageInput = $('token-image');
   const feeInputs = [...document.querySelectorAll('input[name="fee"]')];
   const receipt = $('receipt');
-  const rpcUrl = 'https://api.devnet.solana.com';
+  const rpcUrl = location.protocol === 'https:' ? `${location.origin}/api/rpc` : 'https://api.devnet.solana.com';
   let connectedPublicKey = null;
+  let imagePreviewUrl = null;
 
   function fee() { return feeInputs.find((input) => input.checked)?.value || '3'; }
   function updateReceipt() {
@@ -22,6 +24,15 @@
 
   form.addEventListener('input', updateReceipt);
   form.addEventListener('change', updateReceipt);
+  imageInput.addEventListener('change', () => {
+    if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+    const file = imageInput.files?.[0];
+    const image = $('receipt-image');
+    imagePreviewUrl = file ? URL.createObjectURL(file) : null;
+    image.hidden = !imagePreviewUrl;
+    $('receipt-avatar').hidden = !!imagePreviewUrl;
+    if (imagePreviewUrl) image.src = imagePreviewUrl;
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const error = $('form-error');
@@ -32,18 +43,20 @@
     if (!name || encoder.encode(name).length > 32) return fail('Enter a name of at most 32 UTF-8 bytes.', nameInput);
     if (!/^[A-Z0-9]{1,10}$/.test(symbol)) return fail('Ticker must contain 1–10 letters or numbers.', symbolInput);
     if (!description) return fail('Add a short public description.', descriptionInput);
+    const image = imageInput.files?.[0];
+    if (!$('metadata-uri').value.trim() && (!image || !['image/png', 'image/jpeg', 'image/webp'].includes(image.type) || image.size > 2_000_000)) return fail('Choose a PNG, JPEG, or WebP token image under 2 MB.', imageInput);
     for (const id of ['token-website', 'token-x']) {
       const input = $(id);
       if (input.value.trim()) {
-        try { const url = new URL(input.value.trim()); if (!['http:', 'https:'].includes(url.protocol)) throw new Error(); }
-        catch { return fail('Links must start with https:// or http://.', input); }
+        try { const url = new URL(input.value.trim()); if (url.protocol !== 'https:') throw new Error(); }
+        catch { return fail('Links must start with https://.', input); }
       }
     }
     error.hidden = true;
     symbolInput.value = symbol;
     updateReceipt();
     receipt.classList.add('reviewed');
-    $('receipt-footer').textContent = 'Preview ready. Add your hosted metadata URL in step 02, then review the devnet transaction in your wallet.';
+    $('receipt-footer').textContent = 'Preview ready. Continue to host the image and metadata, then review the devnet transaction in your wallet.';
     $('launch-step').open = true;
     $('launch-step').scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
   });

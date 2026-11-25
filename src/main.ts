@@ -21,7 +21,7 @@ type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolume
 let indexedAt = '';
 let indexedPools = new Map<string, IndexedPool>();
 let marketFilter: 'all' | 'live' | 'graduated' = 'all';
-const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || 'https://api.devnet.solana.com';
+const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || (location.protocol === 'https:' ? `${location.origin}/api/rpc` : 'https://api.devnet.solana.com');
 const tradePanel = document.getElementById('trade-panel') as HTMLFormElement;
 const tradeStatus = document.getElementById('trade-status') as HTMLParagraphElement;
 const quoteButton = document.getElementById('trade-quote-button') as HTMLButtonElement;
@@ -265,7 +265,8 @@ async function loadMarket(data: ConfigFile) {
 
 async function loadIndex() {
   try {
-    const response = await fetch('/devnet-index.json', { cache: 'no-store' });
+    let response = await fetch('/api/index', { cache: 'no-store' });
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) response = await fetch('/devnet-index.json', { cache: 'no-store' });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
     const snapshot = await response.json() as { network: string; indexedAt: string; market?: typeof marketPools; pools: IndexedPool[] };
     if (snapshot.network !== 'devnet' || !Array.isArray(snapshot.pools) || !Number.isFinite(Date.parse(snapshot.indexedAt))) return;
@@ -299,33 +300,60 @@ async function readMetadata(url: string, name: string, symbol: string, descripti
   }
 }
 
+async function hostMetadata(provider: { signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> }, wallet: { publicKey: { toString(): string } }, name: string, symbol: string, description: string) {
+  if (!provider.signMessage) throw new Error('This wallet cannot sign the metadata hosting message. Use a wallet with signMessage or provide your own hosted metadata URL.');
+  const file = (document.getElementById('token-image') as HTMLInputElement).files?.[0];
+  if (!file || file.size > 2_000_000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Choose a PNG, JPEG, or WebP token image under 2 MB.');
+  const hash = async (value: ArrayBuffer | string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', typeof value === 'string' ? new TextEncoder().encode(value) : value))).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const imageHash = await hash(await file.arrayBuffer());
+  const website = (document.getElementById('token-website') as HTMLInputElement).value.trim();
+  const twitter = (document.getElementById('token-x') as HTMLInputElement).value.trim();
+  const details = { name, symbol, description, website, twitter, imageHash };
+  const timestamp = Date.now();
+  const message = `Noxmint devnet metadata\n${timestamp}\n${await hash(JSON.stringify(details))}`;
+  const signed = await provider.signMessage(new TextEncoder().encode(message), 'utf8');
+  const signature = signed instanceof Uint8Array ? signed : signed.signature;
+  if (!(signature instanceof Uint8Array) || signature.length !== 64) throw new Error('Wallet returned an invalid message signature.');
+  const form = new FormData();
+  for (const [key, value] of Object.entries({ name, symbol, description, website, twitter, timestamp: String(timestamp), wallet: wallet.publicKey.toString(), signature: btoa(String.fromCharCode(...signature)) })) form.set(key, value);
+  form.set('image', file);
+  const response = await fetch('/api/metadata', { method: 'POST', body: form });
+  const result = await response.json() as { uri?: string; error?: string };
+  if (!response.ok || !result.uri) throw new Error(result.error || `Metadata hosting failed (${response.status}).`);
+  (document.getElementById('metadata-uri') as HTMLInputElement).value = result.uri;
+  return result.uri;
+}
+
 button.addEventListener('click', async () => {
   if (!configs) return;
   const name = (document.getElementById('token-name') as HTMLInputElement).value.trim();
   const symbol = (document.getElementById('token-symbol') as HTMLInputElement).value.trim().toUpperCase();
   const description = (document.getElementById('token-description') as HTMLTextAreaElement).value.trim();
-  const metadataUri = (document.getElementById('metadata-uri') as HTMLInputElement).value.trim();
+  let metadataUri = (document.getElementById('metadata-uri') as HTMLInputElement).value.trim();
   const feeValue = Number((document.querySelector('input[name="fee"]:checked') as HTMLInputElement)?.value);
   if (!name || !/^[A-Z0-9]{1,10}$/.test(symbol) || !description || ![2, 3, 4].includes(feeValue)) {
     status.textContent = 'Complete the launch form with a valid name, ticker, description, and fee.';
     return;
   }
-  if (!metadataUri) { status.textContent = 'Add a public metadata JSON URL.'; return; }
   const browserWindow = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
-  const provider = (browserWindow.phantom?.solana || browserWindow.solana) as { publicKey?: unknown; connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown> } | undefined;
+  const provider = (browserWindow.phantom?.solana || browserWindow.solana) as { publicKey?: unknown; connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
   if (!provider?.connect || !provider.signTransaction) {
     status.textContent = 'A compatible Solana wallet extension is required to sign this devnet launch.';
     return;
   }
   button.disabled = true;
   try {
+    const wallet = await provider.connect() as { publicKey: import('@solana/web3.js').PublicKey };
+    if (!metadataUri) {
+      status.textContent = 'Review the metadata hosting message in your wallet…';
+      metadataUri = await hostMetadata(provider, wallet, name, symbol, description);
+    }
     status.textContent = 'Checking the public metadata JSON…';
     await readMetadata(metadataUri, name, symbol, description);
     const fee = feeValue as Fee;
     const configAddress = configs.configs[String(fee)];
     status.textContent = 'Loading and verifying the on-chain config…';
     const { launchOnDevnet } = await import('./chain');
-    const wallet = await provider.connect() as { publicKey: import('@solana/web3.js').PublicKey };
     const signedWallet = { publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof launchOnDevnet>[0];
     status.textContent = 'Preparing the transaction. Your wallet will ask you to review its signature.';
     const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress }, rpcUrl);
@@ -333,6 +361,24 @@ button.addEventListener('click', async () => {
     await loadMarket(configs);
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'Devnet launch failed.';
+  } finally { button.disabled = false; }
+});
+
+document.getElementById('privacy-read-button')?.addEventListener('click', async () => {
+  const button = document.getElementById('privacy-read-button') as HTMLButtonElement;
+  const status = document.getElementById('privacy-status') as HTMLElement;
+  const provider = ((window as Window & { solana?: unknown; phantom?: { solana?: unknown } }).phantom?.solana || (window as Window & { solana?: unknown }).solana) as { publicKey?: import('@solana/web3.js').PublicKey; connect?: () => Promise<{ publicKey: import('@solana/web3.js').PublicKey }>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
+  if (!provider?.connect || !provider.signMessage) { status.textContent = 'A wallet with message signing is required to read a private balance.'; return; }
+  button.disabled = true;
+  try {
+    const connected = await provider.connect();
+    status.textContent = 'Approve the viewing-key message in your wallet…';
+    const { readPrivateBalance } = await import('./privacy');
+    const result = await readPrivateBalance({ publicKey: connected.publicKey, signMessage: provider.signMessage.bind(provider) }, rpcUrl);
+    (document.getElementById('private-balance') as HTMLElement).textContent = result.registered ? `${(Number(result.lamports) / 1e9).toLocaleString(undefined, { maximumFractionDigits: 9 })} SOL` : 'Not registered';
+    status.textContent = result.registered ? 'Encrypted devnet balance decrypted in this browser. Refresh by signing again.' : 'This wallet has no Privacy Rings registration on devnet.';
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Private balance could not be read.';
   } finally { button.disabled = false; }
 });
 

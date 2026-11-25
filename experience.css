@@ -28,6 +28,9 @@
 .launch-form label, .fee-fieldset legend { color: #e6e6e4; font-size: 13px; }
 .launch-form small { color: #969696; }
 .launch-form input:not([type=radio]), .launch-form textarea { background: #111; border-color: #484848; }
+.launch-form .image-field { margin-bottom: 24px; }
+.launch-form input[type=file] { padding: 12px; color: #aaa; cursor: pointer; }
+.launch-form input[type=file]::file-selector-button { margin-right: 14px; border: 1px solid #777; border-radius: 6px; background: #2d2d2d; color: #eee; padding: 8px 12px; font: inherit; cursor: pointer; }
 .fee-fieldset { margin-top: 32px; }
 .fee-fieldset p { max-width: 620px; color: #a7a7a7; }
 .fee-options label { flex: 1; }
@@ -42,6 +45,8 @@
 .preview-art { position: relative; display: grid; place-items: center; height: 190px; background: repeating-linear-gradient(0deg,transparent 0 35px,#232323 36px),repeating-linear-gradient(90deg,transparent 0 35px,#232323 36px),#151515; border-bottom: 1px solid #393939; overflow: hidden; }
 .preview-art:after { content: ''; position: absolute; inset: auto -20% -78% -20%; height: 200px; background: radial-gradient(ellipse at center,rgba(255,255,255,.1),transparent 65%); pointer-events: none; }
 .preview-art .receipt-avatar { z-index: 1; width: 112px; height: 112px; margin: 0; border: 1px solid #aaa; border-radius: 25px; background: linear-gradient(135deg,#444,#222); color: #f6f6f3; font: 700 68px var(--font); letter-spacing: -.09em; transform: rotate(-6deg); box-shadow: 14px 14px 0 #292929; }
+.preview-art img { z-index: 2; width: 112px; height: 112px; object-fit: cover; border: 1px solid #aaa; border-radius: 25px; transform: rotate(-6deg); box-shadow: 14px 14px 0 #292929; }
+.preview-art img[hidden], .preview-art .receipt-avatar[hidden] { display: none; }
 .preview-art>span:last-child { position: absolute; right: 19px; bottom: 14px; color: #777; font: 10px var(--mono); }
 .receipt-token { margin: 0; padding: 24px 24px 6px; }
 .receipt-token strong { font: 650 27px var(--font); letter-spacing: -.045em; }
@@ -69,6 +74,8 @@
 .devnet-tools summary span { color: #a5a5a5; font: 11px var(--mono); }
 .devnet-tools>div { padding: 0 22px 22px; }
 .devnet-tools p { color: #aaa; }
+.metadata-advanced { margin: 13px 0 18px; }
+.metadata-advanced summary { padding: 8px 0; color: #bbb; font-size: 12px; cursor: pointer; }
 .devnet-tools .button { margin-top: 16px; }
 .mechanism { background: #111; color: #eee; border-top: 1px solid #303030; }
 .mechanism .eyebrow, .mechanism h2 em, .mechanism-symbol { color: #dadada; }
@@ -76,6 +83,12 @@
 .mechanism-grid, .mechanism-grid article+article { border-color: #3b3b3b; }
 .mechanism-grid article { padding-top: 35px; }
 .mechanism-grid h3 { font: 650 24px var(--font); }
+.private-read { margin-top: 18px; padding-top: 18px; border-top: 1px solid #444; }
+.private-read>div { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.private-read strong { color: #f3f3f0; }
+.private-read button { margin-top: 14px; padding: 9px 0; border: 0; background: transparent; color: #fff; font: 650 13px var(--font); cursor: pointer; }
+.private-read button:disabled { opacity: .55; cursor: wait; }
+.private-read p { margin: 5px 0 0; color: #9d9d9d; font-size: 11px; }
 @media (max-width: 820px) { .hero { min-height: 0; } .launch-layout { grid-template-columns: 1fr; } .receipt { position: static; } .devnet-tools { max-width: 100%; } }
 @media (max-width: 620px) { .hero-proof { margin-top: 44px; } .hero-mark-scene { width: calc(100% - 34px); } .hero-mark { width: 115px; height: 115px; font-size: 72px; } .hero-card-copy { padding: 20px; } .hero-card-copy strong { font-size: 30px; } .launch-form { padding: 21px; } .receipt { padding: 0; } .receipt-head { padding: 17px 20px; } .receipt-token { padding: 20px 20px 6px; } .receipt-description { padding-inline: 20px; } .preview-facts>div { padding: 14px; } .preview-facts strong { font-size: 13px; } .preview-earn { padding: 19px 20px; } .preview-terms { padding-inline: 20px; } .devnet-tools summary { padding: 16px; font-size: 13px; } .devnet-tools>div { padding-inline: 16px; } .mechanism-grid article { border-color: #383838 !important; } }
 @media (prefers-reduced-motion: reduce) { .hero-mark { animation: none; } }
