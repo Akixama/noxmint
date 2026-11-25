@@ -1,6 +1,6 @@
 {
   "network": "devnet",
-  "indexedAt": "2026-11-24T18:48:59.946Z",
+  "indexedAt": "2026-11-25T22:56:50.077Z",
   "source": "confirmed on-chain pool vault deltas",
   "market": [
     {
@@ -12,6 +12,7 @@
       "config": "BWscDUGaHd73RdKKPhiaKEQyTrMD2kYqt2J7ytNtjGvv",
       "fee": 3,
       "creatorFeeShare": 30,
+      "curve": "small",
       "progress": 1,
       "migrated": true
     }

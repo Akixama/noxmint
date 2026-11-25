@@ -4,6 +4,9 @@ import { Buffer } from 'buffer';
 
 export type LaunchFee = 2 | 3 | 4;
 export type CreatorFeeShare = 30 | 80;
+/** 'pump': 85 SOL to graduate (26.6 → 425 SOL market cap). 'small': the earlier 10 SOL devnet curve. */
+export type CurveId = 'pump' | 'small';
+export type ConfigSets = { configs: Record<string, string>; earlyConfigs?: Record<string, string>; legacyConfigs?: Record<string, string> };
 
 export interface BrowserWallet {
   publicKey: PublicKey;
@@ -19,9 +22,19 @@ export interface LaunchInput {
 }
 
 const EXPECTED_SUPPLY = '1000000000000000'; // 1B tokens with 6 decimals
-const EXPECTED_THRESHOLD = '10000000000'; // 10 SOL in lamports
-const EXPECTED_SQRT_PRICE = '116667453374270317';
-const EXPECTED_LIQUIDITY = '43750295283781162406906526688341';
+const EXPECTED_CURVES: Record<CurveId, { threshold: string; sqrtPrice: string; liquidity: string }> = {
+  pump: { threshold: '85000000000', sqrtPrice: '380289371323205464', liquidity: '101410499114926426945869779702224' },
+  small: { threshold: '10000000000', sqrtPrice: '116667453374270317', liquidity: '43750295283781162406906526688341' },
+};
+
+/** Every published config set, newest first, with the terms its pools were launched under. */
+export function configSets(sets: ConfigSets) {
+  return [
+    { configs: sets.configs, creatorFeeShare: 80 as CreatorFeeShare, curve: 'pump' as CurveId },
+    { configs: sets.earlyConfigs || {}, creatorFeeShare: 80 as CreatorFeeShare, curve: 'small' as CurveId },
+    { configs: sets.legacyConfigs || {}, creatorFeeShare: 30 as CreatorFeeShare, curve: 'small' as CurveId },
+  ];
+}
 const DEVNET_GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
 const TOKEN_METADATA_PROGRAM = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
 
@@ -54,7 +67,8 @@ export async function devnetConnection(rpcUrl: string) {
 }
 
 /** Read the actual devnet config before any launch signature. */
-export async function verifyConfig(connection: Connection, configAddress: string, fee: LaunchFee, creatorFeeShare: CreatorFeeShare = 80) {
+export async function verifyConfig(connection: Connection, configAddress: string, fee: LaunchFee, creatorFeeShare: CreatorFeeShare = 80, curve: CurveId = 'pump') {
+  const expected = EXPECTED_CURVES[curve];
   const client = new DynamicBondingCurveClient(connection, 'confirmed');
   const config = await client.state.getPoolConfig(new PublicKey(configAddress));
   if (!config) throw new Error('The selected Meteora config was not found on chain.');
@@ -67,8 +81,8 @@ export async function verifyConfig(connection: Connection, configAddress: string
   if (config.fixedTokenSupplyFlag !== 1) throw new Error('Token supply is not fixed.');
   if (config.preMigrationTokenSupply.toString() !== EXPECTED_SUPPLY) throw new Error('Unexpected token supply.');
   if (config.postMigrationTokenSupply.toString() !== EXPECTED_SUPPLY) throw new Error('Token supply changes at graduation.');
-  if (config.migrationQuoteThreshold.toString() !== EXPECTED_THRESHOLD) throw new Error('Unexpected graduation threshold.');
-  if (config.curve[0]?.sqrtPrice.toString() !== EXPECTED_SQRT_PRICE || config.curve[0]?.liquidity.toString() !== EXPECTED_LIQUIDITY) throw new Error('The on-chain curve does not match the Noxmint preset.');
+  if (config.migrationQuoteThreshold.toString() !== expected.threshold) throw new Error('Unexpected graduation threshold.');
+  if (config.curve[0]?.sqrtPrice.toString() !== expected.sqrtPrice || config.curve[0]?.liquidity.toString() !== expected.liquidity) throw new Error('The on-chain curve does not match the Noxmint preset.');
   const locked = config.partnerPermanentLockedLiquidityPercentage + config.creatorPermanentLockedLiquidityPercentage;
   if (locked !== 100 || config.partnerLiquidityPercentage !== 0 || config.creatorLiquidityPercentage !== 0 || config.creatorPermanentLockedLiquidityPercentage !== creatorFeeShare || config.partnerPermanentLockedLiquidityPercentage !== 100 - creatorFeeShare) throw new Error('Liquidity lock or split does not match the launch terms.');
   if (!config.quoteMint.equals(new PublicKey('So11111111111111111111111111111111111111112'))) throw new Error('The quote asset is not wrapped SOL.');
@@ -77,13 +91,13 @@ export async function verifyConfig(connection: Connection, configAddress: string
 }
 
 /** List only pools under Noxmint configs that pass the receipt checks. */
-export async function listVerifiedPools(rpcUrl: string, configSets: { configs: Record<string, string>; legacyConfigs?: Record<string, string> }) {
+export async function listVerifiedPools(rpcUrl: string, sets: ConfigSets) {
   const connection = await devnetConnection(rpcUrl);
-  const pools = [] as Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: LaunchFee; creatorFeeShare: CreatorFeeShare; progress: number; migrated: boolean }>;
-  for (const [configs, creatorFeeShare] of [[configSets.configs, 80], [configSets.legacyConfigs || {}, 30]] as const) for (const fee of [2, 3, 4] as const) {
+  const pools = [] as Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: LaunchFee; creatorFeeShare: CreatorFeeShare; curve: CurveId; progress: number; migrated: boolean }>;
+  for (const { configs, creatorFeeShare, curve } of configSets(sets)) for (const fee of [2, 3, 4] as const) {
     const configAddress = configs[String(fee)];
     if (!configAddress) continue;
-    const { client } = await verifyConfig(connection, configAddress, fee, creatorFeeShare);
+    const { client } = await verifyConfig(connection, configAddress, fee, creatorFeeShare, curve);
     const found = await client.state.getPoolsByConfig(configAddress);
     for (const item of found) {
       const migrated = item.account.poolState.isMigrated !== 0;
@@ -91,7 +105,7 @@ export async function listVerifiedPools(rpcUrl: string, configSets: { configs: R
       const mint = item.account.poolState.baseMint;
       const [metadataAddress] = PublicKey.findProgramAddressSync([Buffer.from('metadata'), TOKEN_METADATA_PROGRAM.toBuffer(), mint.toBuffer()], TOKEN_METADATA_PROGRAM);
       const identity = readTokenIdentity(await connection.getAccountInfo(metadataAddress), mint);
-      pools.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare, progress, migrated });
+      pools.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare, curve, progress, migrated });
     }
   }
   return pools;

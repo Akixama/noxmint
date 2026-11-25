@@ -3,7 +3,7 @@ import type { TradeQuote } from './trade';
 import { mountHero } from './ui/hero';
 import { mountDiscoverScene, mountHowScene, mountLaunchScene, mountPortfolioScene } from './ui/scenes';
 import { ago, amount, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonPath, short, tiny, tokenHue, toast, usd } from './ui/kit';
-import { SUPPLY, curveBuy, curveMcap, curveSell, isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
+import { SUPPLY, curveBuy, curveMcap, curveSell, graduationSol, isNew, raisedSol, sampleDataOn, sampleLaunches, type CurveId, type Launch, type Trade } from './ui/data';
 import type { ChartMode, ChartStyle, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 import { enhanceSelect } from './ui/select';
@@ -12,8 +12,8 @@ import { enhanceSelect } from './ui/select';
 (globalThis as typeof globalThis & { Buffer: typeof Buffer }).Buffer = Buffer;
 
 type Fee = 2 | 3 | 4;
-type ConfigFile = { network: 'devnet'; creatorFeeShare: 80; configs: Record<string, string>; legacyConfigs?: Record<string, string> };
-type ChainPool = { mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; progress: number; migrated: boolean };
+type ConfigFile = { network: 'devnet'; creatorFeeShare: 80; curve?: CurveId; configs: Record<string, string>; earlyConfigs?: Record<string, string>; legacyConfigs?: Record<string, string> };
+type ChainPool = { mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; curve?: CurveId; progress: number; migrated: boolean };
 type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolumeLamports: string; complete: boolean; recentTrades: Array<{ signature: string; side: 'buy' | 'sell'; baseAmountRaw: string; quoteAmountLamports: string; blockTime?: number }> };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -51,6 +51,7 @@ function realLaunches(): Launch[] {
     const times = trades.map((t) => t.time).filter((t): t is number => !!t);
     return {
       ...pool,
+      curve: curveFor(pool.config),
       sample: false,
       indexed: !!indexed,
       trades,
@@ -63,6 +64,11 @@ function realLaunches(): Launch[] {
         : `Launched on Noxmint devnet with a fixed ${pool.fee}% trading fee.`,
     };
   });
+}
+
+/** New launches use the pump-sized configs; the two earlier sets used the 10 SOL curve. */
+function curveFor(config: string): CurveId {
+  return configs && Object.values(configs.configs).includes(config) ? (configs.curve || 'small') : 'small';
 }
 
 function allLaunches() { return [...realLaunches(), ...samples]; }
@@ -183,37 +189,38 @@ function renderDiscover() {
 function curveChart(l: Launch) {
   const W = 640, H = 260, L = 48, R = 24, T = 32, B = 36;
   const pw = W - L - R, ph = H - T - B;
-  const price = (sol: number) => curveMcap(sol);
-  const p0 = price(0), p10 = price(10);
-  const X = (sol: number) => L + (sol / 10) * pw;
+  const Q = graduationSol(l.curve);
+  const price = (sol: number) => curveMcap(sol, l.curve);
+  const p0 = price(0), p10 = price(Q);
+  const X = (sol: number) => L + (sol / Q) * pw;
   const Y = (sol: number) => T + (1 - (price(sol) - p0) / (p10 - p0)) * ph;
-  const raised = l.migrated ? 10 : raisedSol(l);
+  const raised = raisedSol(l);
   const pts = (to: number) => Array.from({ length: 61 }, (_, i) => (i / 60) * to).map((s) => `${X(s).toFixed(1)},${Y(s).toFixed(1)}`).join(' ');
-  const grid = [0, 2.5, 5, 7.5, 10].map((s) => `<line x1="${X(s)}" y1="${T}" x2="${X(s)}" y2="${T + ph}" stroke="rgba(240,239,234,.06)"/><text x="${X(s)}" y="${H - 12}" text-anchor="middle">${s} SOL</text>`).join('');
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => f * Q).map((s) => `<line x1="${X(s)}" y1="${T}" x2="${X(s)}" y2="${T + ph}" stroke="rgba(240,239,234,.06)"/><text x="${X(s)}" y="${H - 12}" text-anchor="middle">${fmt(s, 1)} SOL</text>`).join('');
   const mx = X(raised), my = Y(raised);
   return `
     <defs><linearGradient id="fillg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f2e9" stop-opacity=".22"/><stop offset="1" stop-color="#f4f2e9" stop-opacity="0"/></linearGradient></defs>
     ${grid}
     <line x1="${L}" y1="${T + ph}" x2="${L + pw}" y2="${T + ph}" stroke="rgba(240,239,234,.14)"/>
     <text x="${L - 8}" y="${T + 4}" text-anchor="end">price</text>
-    <polyline points="${pts(10)}" fill="none" stroke="rgba(240,239,234,.22)" stroke-dasharray="3 5"/>
+    <polyline points="${pts(Q)}" fill="none" stroke="rgba(240,239,234,.22)" stroke-dasharray="3 5"/>
     ${raised > 0 ? `<polygon points="${X(0)},${T + ph} ${pts(raised)} ${mx},${T + ph}" fill="url(#fillg)"/><polyline class="curve-lit" pathLength="1" points="${pts(raised)}" fill="none" stroke="#f4f2e9" stroke-width="2"/>` : ''}
-    <line x1="${X(10)}" y1="${T}" x2="${X(10)}" y2="${T + ph}" stroke="rgba(240,239,234,.3)" stroke-dasharray="2 4"/>
-    <text x="${X(10) - 6}" y="${T + ph - 8}" text-anchor="end">graduation</text>
+    <line x1="${X(Q)}" y1="${T}" x2="${X(Q)}" y2="${T + ph}" stroke="rgba(240,239,234,.3)" stroke-dasharray="2 4"/>
+    <text x="${X(Q) - 6}" y="${T + ph - 8}" text-anchor="end">graduation</text>
     <circle cx="${mx}" cy="${my}" r="16" fill="rgba(244,242,233,.08)"/>
     <circle cx="${mx}" cy="${my}" r="9" fill="#0b0b0d" stroke="rgba(244,242,233,.5)"/>
     <path d="${moonPath(mx, my, 8.5, l.migrated ? 1 : l.progress)}" fill="#f4f2e9"/>
     <text x="${mx > W - 140 ? mx - 18 : mx + 16}" y="${my + (my < T + 30 ? 26 : -14)}" text-anchor="${mx > W - 140 ? 'end' : 'start'}" style="fill: #f0efea">${fmt(raised, 2)} SOL${l.migrated ? ' · complete' : ''}</text>`;
 }
 
-const spotMcap = (l: Launch) => curveMcap(l.migrated ? 10 : raisedSol(l));
+const spotMcap = (l: Launch) => curveMcap(raisedSol(l), l.curve);
 const showUsd = () => chartCur === 'usd' && solUsd !== null;
 /** A SOL amount in the viewer's chosen currency. */
 const money = (sol: number) => (showUsd() ? usd(sol * solUsd!) : `${fmt(sol, 2)} SOL`);
 const moneyAlt = (sol: number) => (showUsd() ? `${fmt(sol, 2)} SOL` : solUsd ? usd(sol * solUsd) : '');
 const changePct = (l: Launch) => {
   const first = firstPrice(l);
-  return first ? (curveMcap(l.migrated ? 10 : raisedSol(l)) / SUPPLY / first - 1) * 100 : null;
+  return first ? (spotMcap(l) / SUPPLY / first - 1) * 100 : null;
 };
 const firstPrice = (l: Launch) => {
   const first = [...l.trades].filter((t) => t.time && t.tokens > 0).sort((a, b) => a.time! - b.time!)[0];
@@ -243,7 +250,7 @@ async function renderChart(l: Launch) {
   setSeg('chart-style', 'style', chartStyle);
   setSeg('chart-cur', 'cur', showUsd() ? 'usd' : 'sol');
   $('chart-cur').hidden = solUsd === null;
-  const candles = priceChart.set(l.trades, { tf, mode: chartMode, style: chartStyle, solUsd: showUsd() ? solUsd : null, migrated: l.migrated, key: l.mint });
+  const candles = priceChart.set(l.trades, { tf, mode: chartMode, style: chartStyle, solUsd: showUsd() ? solUsd : null, migrated: l.migrated, curve: l.curve, key: l.mint });
 
   const empty = $('chart-empty');
   empty.hidden = candles.length > 0;
@@ -267,7 +274,7 @@ function renderSwapEstimate() {
   $('trade-receive-unit').textContent = side === 'buy' ? l.symbol : 'SOL';
   $('trade-fee').textContent = `${l.fee}% · ${l.creatorFeeShare}% to creator`;
   $('trade-presets').innerHTML = (side === 'buy' ? ['0.1', '0.5', '1', '2'] : ['100K', '1M', '10M']).map((p) => `<button type="button" data-preset="${p}">${p}</button>`).join('');
-  const priceSol = curveMcap(raised) / SUPPLY;
+  const priceSol = curveMcap(raised, l.curve) / SUPPLY;
   const ok = raw !== '' && Number.isFinite(value) && value > 0;
   const solIn = side === 'buy' ? value : value * priceSol;
   $('trade-pay-usd').textContent = ok && solUsd ? usd(solIn * solUsd) : solUsd ? '$0' : '';
@@ -278,7 +285,7 @@ function renderSwapEstimate() {
     return;
   }
   if (!acceptedQuote) {
-    const est = side === 'buy' ? curveBuy(value, raised, l.fee) : curveSell(value, raised, l.fee);
+    const est = side === 'buy' ? curveBuy(value, raised, l.fee, l.curve) : curveSell(value, raised, l.fee, l.curve);
     const out = side === 'buy' ? (est as { tokens: number }).tokens : (est as { sol: number }).sol;
     $('trade-output').textContent = amount(out);
     $('trade-receive-usd').textContent = solUsd ? usd((side === 'buy' ? out * priceSol : out) * solUsd) : '';
@@ -348,7 +355,8 @@ function renderToken(mint: string) {
   $('tk-mcap').textContent = money(mcap);
 
   // Stat cards
-  const raised = l.migrated ? 10 : raisedSol(l);
+  const raised = raisedSol(l);
+  const Q = graduationSol(l.curve);
   const buys = l.trades.filter((t) => t.side === 'buy').length;
   const lastTrade = [...l.trades].filter((t) => t.time).sort((a, b) => b.time! - a.time!)[0];
   $('stat-last').textContent = lastTrade ? `${lastTrade.side === 'buy' ? 'Buy' : 'Sell'} ${money(lastTrade.sol)}` : '—';
@@ -364,7 +372,7 @@ function renderToken(mint: string) {
 
   // Bonding curve tab
   $('curve-chart').innerHTML = curveChart(l);
-  $('chart-note').textContent = l.migrated ? '10 SOL in → migrated to Meteora DAMM v2, liquidity locked' : `${fmt(raised, 2)} of 10 SOL raised · ${fmt(10 - raised, 2)} SOL to graduation`;
+  $('chart-note').textContent = l.migrated ? `${Q} SOL in → migrated to Meteora DAMM v2, liquidity locked` : `${fmt(raised, 2)} of ${Q} SOL raised · ${fmt(Q - raised, 2)} SOL to graduation`;
   void renderChart(l);
 
   // Trades
@@ -388,7 +396,7 @@ function renderToken(mint: string) {
   $('proof-creator').textContent = l.sample ? 'Sample' : l.creator;
   $('proof-config').textContent = l.sample ? 'Sample' : l.config;
   $('proof-fee').textContent = `${l.fee}% fixed · ${l.creatorFeeShare}% creator / ${100 - l.creatorFeeShare}% Noxmint after Meteora's cut`;
-  $('proof-progress').textContent = l.migrated ? 'Reached · migrated to DAMM v2' : `${Math.round(l.progress * 100)}% of the 10 SOL threshold`;
+  $('proof-progress').textContent = l.migrated ? 'Reached · migrated to DAMM v2' : `${Math.round(l.progress * 100)}% of the ${graduationSol(l.curve)} SOL threshold`;
 
   // Swap
   $('trade-graduated').hidden = !l.migrated || l.sample;
@@ -409,7 +417,7 @@ function renderRows() {
   const steps: Array<[string, string, HTMLElement]> = [
     ['Launch', 'Pick a name, a picture and a 2–4% fee. One billion tokens are minted and the mint authority is revoked.', badge('curve', 'New moon', 0.04)],
     ['Trade on the curve', 'Anyone can buy and sell from the first second. The price rises as SOL comes in, and every trade is public.', badge('curve', 'Waxing', 0.5)],
-    ['Graduate', 'At 10 SOL the pool moves to Meteora DAMM v2 and its liquidity is locked for good. The creator keeps 80% of fees.', badge('graduated', 'Full moon')],
+    ['Graduate', 'At 85 SOL the pool moves to Meteora DAMM v2 and its liquidity is locked for good. The creator keeps 80% of fees.', badge('graduated', 'Full moon')],
     ['Hold unseen', 'Move tokens into your Privacy Rings balance on the Portfolio page. What you hold and send privately is encrypted; only keys opened in your browser can read it.', badge('built', 'Live on devnet')],
   ];
   const rows = (target: string, list: typeof steps) => $(target).replaceChildren(...list.map(([title, text, b], i) => {
@@ -521,14 +529,14 @@ quoteButton.addEventListener('click', async () => {
     const side = tradeSide();
     const amountIn = $<HTMLInputElement>('trade-amount').value.trim();
     const slippage = Number($<HTMLSelectElement>('trade-slippage').value);
-    const quote = await quoteDevnetTrade(rpcUrl, l.pool, l.config, l.fee, l.creatorFeeShare, side, amountIn, slippage);
+    const quote = await quoteDevnetTrade(rpcUrl, l.pool, l.config, l.fee, l.creatorFeeShare, l.curve, side, amountIn, slippage);
     if (request !== quoteRequest || selected?.pool !== quote.pool) return;
     acceptedQuote = quote;
     const unit = side === 'buy' ? l.symbol : 'SOL';
     const decimals = side === 'buy' ? 6 : 9;
     const out = Number(formatTokenAmount(quote.expectedAmountOutRaw, decimals));
     $('trade-output').textContent = amount(out);
-    if (solUsd) $('trade-receive-usd').textContent = usd((side === 'buy' ? out * (curveMcap(raisedSol(l)) / SUPPLY) : out) * solUsd);
+    if (solUsd) $('trade-receive-usd').textContent = usd((side === 'buy' ? out * (curveMcap(raisedSol(l), l.curve) / SUPPLY) : out) * solUsd);
     $('trade-estimate-tag').textContent = 'Live quote';
     $('trade-minimum').textContent = `${formatTokenAmount(quote.minimumAmountOutRaw, decimals)} ${unit}`;
     $('trade-quote').hidden = false;
@@ -666,6 +674,7 @@ async function loadIndex(first = false, url = '/api/index') {
     if (configs && Array.isArray(snapshot.market) && !chainPools.length) {
       const known = new Map<string, { fee: number; share: number }>([
         ...Object.entries(configs.configs).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 80 }]),
+        ...Object.entries(configs.earlyConfigs || {}).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 80 }]),
         ...Object.entries(configs.legacyConfigs || {}).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 30 }]),
       ]);
       chainPools = snapshot.market.filter((pool) => {

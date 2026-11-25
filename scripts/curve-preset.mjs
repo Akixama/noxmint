@@ -14,9 +14,22 @@ import {
 
 export const FEE_TIERS = [2, 3, 4];
 
+/**
+ * Curve shapes. 'pump' matches the market sizes traders expect from pump.fun-style launchpads:
+ * 80% of supply sells on the curve for 85 SOL, then 20% plus the 85 SOL seed DAMM v2.
+ * Market cap runs from about 26.6 SOL to 425 SOL. 'small' is the earlier 10 SOL devnet curve
+ * (4.4 to 40 SOL), kept so pools launched under it still verify.
+ */
+export const CURVES = {
+  small: { migrationQuoteThreshold: 10, percentageSupplyOnMigration: 25 },
+  pump: { migrationQuoteThreshold: 85, percentageSupplyOnMigration: 20 },
+};
+
 /** Fixed-fee, fixed-supply devnet curve. Partner/creator LP is permanently locked. */
-export function buildNoxmintCurve(feePercent) {
+export function buildNoxmintCurve(feePercent, curve = 'pump') {
   if (!FEE_TIERS.includes(feePercent)) throw new RangeError('Unsupported fee tier');
+  const shape = CURVES[curve];
+  if (!shape) throw new RangeError('Unknown curve');
   const feeBps = feePercent * 100;
   return buildCurve({
     token: {
@@ -67,14 +80,14 @@ export function buildNoxmintCurve(feePercent) {
       cliffDurationFromMigrationTime: 0,
     },
     activationType: ActivationType.Timestamp,
-    percentageSupplyOnMigration: 25,
-    migrationQuoteThreshold: 10,
+    percentageSupplyOnMigration: shape.percentageSupplyOnMigration,
+    migrationQuoteThreshold: shape.migrationQuoteThreshold,
   });
 }
 
 if (process.argv[1]?.endsWith('curve-preset.mjs')) {
-  for (const fee of FEE_TIERS) {
-    const config = buildNoxmintCurve(fee);
-    console.log(`${fee}%: fee numerator ${config.poolFees.baseFee.cliffFeeNumerator.toString()}, migrated pool ${config.migratedPoolFee.poolFeeBps} bps, ${config.curve.length} curve points`);
+  for (const curve of Object.keys(CURVES)) for (const fee of FEE_TIERS) {
+    const config = buildNoxmintCurve(fee, curve);
+    console.log(`${curve} ${fee}%: threshold ${config.migrationQuoteThreshold.toString()} lamports, sqrtPrice ${config.curve[0].sqrtPrice.toString()}, liquidity ${config.curve[0].liquidity.toString()}, fee numerator ${config.poolFees.baseFee.cliffFeeNumerator.toString()}, migrated pool ${config.migratedPoolFee.poolFeeBps} bps, ${config.curve.length} curve points`);
   }
 }

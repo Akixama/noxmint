@@ -4,7 +4,7 @@ Noxmint is a devnet build. No mainnet launch, trade, or private holding flow is 
 
 ## Implemented locally
 
-- Fixed 2%, 3%, and 4% Meteora DBC presets with 1 billion tokens, 10 SOL graduation threshold, immutable supply, and permanent liquidity lock.
+- Fixed 2%, 3%, and 4% Meteora DBC presets with 1 billion tokens, an 85 SOL graduation threshold (market cap about 26.6 SOL at launch and 425 SOL at graduation), immutable supply, and permanent liquidity lock. Pools launched under the earlier 10 SOL configs keep those terms and still verify.
 - Devnet genesis-hash checks before config deployment, market reads, token launch, quotes, or swaps.
 - On-chain config verification of fee tier, supply, curve point, graduation threshold, quote mint, fee split, and liquidity lock.
 - Wallet-signed devnet pool creation and devnet swap paths. The swap path quotes the live pool, enforces 0.1–5% slippage, checks quote age, rechecks the price before signature, simulates, confirms, and exposes the signature.

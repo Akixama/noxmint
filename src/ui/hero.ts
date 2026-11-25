@@ -164,7 +164,7 @@ export function mountHero(canvas: HTMLCanvasElement, quiet: boolean) {
     if (!quiet && w >= 700) {
       c.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       c.fillStyle = 'rgba(164,163,158,.7)';
-      c.fillText('graduation · 10 SOL', G.x - 56, G.y + R + 22);
+      c.fillText('graduation · 85 SOL', G.x - 56, G.y + R + 22);
       c.fillText('held unseen', Math.min(w - 90, G.x + 120), G.y - 46);
     }
   }

@@ -3,7 +3,13 @@
   "rpcUrl": "configured outside this file",
   "operator": "8n61SgBxwiDD57tZrQywKSByoHrFxhnymzmPhk2Dc2Zc",
   "creatorFeeShare": 80,
+  "curve": "pump",
   "configs": {
+    "2": "FATiKjdNzBvNTVDtUUGNhCozFqecHWaHjS9pYaAbipi1",
+    "3": "C69gBjZ3NnqYqraBbLXi9MqoG852sHWhEf8nrJ85ytQX",
+    "4": "2hmrQsJaviGEpjqCZpAEvJ85UHPXoPVCxXLoGkcLkPam"
+  },
+  "earlyConfigs": {
     "2": "33ZqAEkTqjrGGmBuPfByyDgVdJQ2T5EWpUz8CzVXsi8R",
     "3": "6MEyttYWymwijEj37yD1ojzkuWfaxDLfzHM96m6ukp26",
     "4": "FM2fGhzFmdBWhusDzN3uVKepGBXZTEvkKUyzFeESveHT"

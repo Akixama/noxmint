@@ -14,12 +14,12 @@ import {
   type MouseEventParams,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { SUPPLY, curveMcap, type Trade } from './data';
+import { SUPPLY, graduationMcap, type CurveId, type Trade } from './data';
 import { tiny, usd } from './kit';
 
 export type ChartMode = 'mcap' | 'price';
 export type ChartStyle = 'candles' | 'line';
-export type ChartOpts = { tf: number; mode: ChartMode; style: ChartStyle; solUsd: number | null; migrated: boolean; key: string };
+export type ChartOpts = { tf: number; mode: ChartMode; style: ChartStyle; solUsd: number | null; migrated: boolean; curve: CurveId; key: string };
 
 export const TIMEFRAMES = [
   { label: '1m', sec: 60 },
@@ -81,7 +81,7 @@ export type PriceChart = { set(trades: Trade[], opts: ChartOpts): Candle[] };
 
 export function mountPriceChart(host: HTMLElement, legend: HTMLElement): PriceChart {
   const font = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace';
-  let opts: ChartOpts = { tf: 300, mode: 'mcap', style: 'candles', solUsd: null, migrated: false, key: '' };
+  let opts: ChartOpts = { tf: 300, mode: 'mcap', style: 'candles', solUsd: null, migrated: false, curve: 'pump', key: '' };
   const fmt = (v: number) => formatValue(v, opts.mode, opts.solUsd);
 
   const chart: IChartApi = createChart(host, {
@@ -150,7 +150,7 @@ export function mountPriceChart(host: HTMLElement, legend: HTMLElement): PriceCh
       volume.setData(data.map((c): HistogramData<UTCTimestamp> => ({ time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(244, 242, 233, .22)' : 'rgba(212, 87, 78, .32)' })));
       if (gradLine) { gradLine.series.removePriceLine(gradLine.line); gradLine = null; }
       if (!next.migrated) {
-        const target = (next.mode === 'mcap' ? curveMcap(10) : curveMcap(10) / SUPPLY) * rate;
+        const target = (next.mode === 'mcap' ? graduationMcap(next.curve) : graduationMcap(next.curve) / SUPPLY) * rate;
         const series = next.style === 'candles' ? candles : line;
         gradLine = { series, line: series.createPriceLine({ price: target, color: 'rgba(240, 239, 234, .32)', lineStyle: LineStyle.SparseDotted, lineWidth: 1, axisLabelVisible: true, title: 'Graduation' }) };
       }

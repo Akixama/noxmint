@@ -85,7 +85,7 @@ export async function runIndex(options = {}) {
   const client = new DynamicBondingCurveClient(connection, 'confirmed');
   const pools = [];
   const market = [];
-  for (const [configs, creatorShare] of [[published.configs, 80], [published.legacyConfigs, 30]]) for (const fee of [2, 3, 4]) {
+  for (const [configs, creatorShare, curve] of [[published.configs, 80, published.curve || 'small'], [published.earlyConfigs, 80, 'small'], [published.legacyConfigs, 30, 'small']]) for (const fee of [2, 3, 4]) {
     const configAddress = configs?.[String(fee)];
     if (!configAddress) continue;
     const config = await client.state.getPoolConfig(configAddress);
@@ -97,7 +97,7 @@ export async function runIndex(options = {}) {
       const identity = readTokenIdentity(await connection.getAccountInfo(metadataAddress), mint);
       const migrated = pool.account.poolState.isMigrated !== 0;
       const progress = migrated ? 1 : await client.state.getPoolQuoteTokenCurveProgress(pool.publicKey);
-      market.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: pool.publicKey.toBase58(), creator: pool.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare: creatorShare, progress, migrated });
+      market.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: pool.publicKey.toBase58(), creator: pool.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare: creatorShare, curve, progress, migrated });
     }
   }
   const summaries = [];
