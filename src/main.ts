@@ -617,6 +617,7 @@ async function loadPortfolio(owner: string) {
 
 function renderPortfolio() {
   const owner = connectedWallet;
+  $('fees-link').hidden = !owner || !configs || owner !== (configs as ConfigFile & { operator?: string }).operator;
   const launches = realLaunches();
   const mine = owner ? launches.filter((l) => l.creator === owner) : [];
   $('my-grid').replaceChildren(...mine.map(card));
@@ -695,7 +696,7 @@ const legacy: Record<string, string> = { '#home': '#/', '#discover': '#/discover
 function route() {
   if (legacy[location.hash]) { history.replaceState(null, '', legacy[location.hash]); }
   const [page = '', arg = ''] = location.hash.replace(/^#\/?/, '').split('/');
-  const name = ['discover', 'token', 'launch', 'portfolio', 'how'].includes(page) ? page : 'home';
+  const name = ['discover', 'token', 'launch', 'portfolio', 'how', 'fees'].includes(page) ? page : 'home';
   const key = `${name}/${arg}`;
   if (key !== currentPage) {
     document.querySelectorAll<HTMLElement>('[data-page]').forEach((el) => { el.hidden = el.dataset.page !== name; });
@@ -716,6 +717,7 @@ function render() {
   if (page === 'discover') renderDiscover();
   if (page === 'token') renderToken(decodeURIComponent(arg));
   if (page === 'portfolio') renderPortfolio();
+  if (page === 'fees') renderFees();
 }
 
 // ---------- Trading ----------
@@ -1025,6 +1027,91 @@ $('deploy-button').addEventListener('click', async () => {
   } finally { button.disabled = false; }
 });
 
+// ---------- Noxmint fee claimer ----------
+
+type FeeScan = Awaited<ReturnType<typeof import('./partner-fees.mjs')['scanPartnerFees']>>;
+let feeScan: { claimer: string; scan: FeeScan; at: number } | null = null;
+let feeLoading = false;
+const feeClaimer = () => (configs as (ConfigFile & { operator?: string }) | null)?.operator || '';
+
+async function loadFees() {
+  if (feeLoading || !configs || !feeClaimer()) return;
+  feeLoading = true;
+  try {
+    const [{ scanPartnerFees }, { Connection }] = await Promise.all([import('./partner-fees.mjs'), import('@solana/web3.js')]);
+    feeScan = { claimer: feeClaimer(), scan: await scanPartnerFees(new Connection(rpcUrl, 'confirmed'), configs, feeClaimer()), at: Date.now() };
+  } catch (error) {
+    $('fees-status').textContent = error instanceof Error ? error.message : 'Could not read fees.';
+  }
+  feeLoading = false;
+  if (currentPage.startsWith('fees')) renderFees();
+}
+
+function renderFees() {
+  if (!configs) { $('fees-status').textContent = 'Loading configs…'; return; }
+  const claimer = feeClaimer();
+  $('fees-claimer').textContent = claimer ? short(claimer) : '—';
+  const isClaimer = !!connectedWallet && connectedWallet === claimer;
+  $('fees-claimer-sub').textContent = !connectedWallet ? 'connect it to claim' : isClaimer ? 'connected' : 'a different wallet is connected';
+  if (!feeScan || Date.now() - feeScan.at > 60_000) void loadFees();
+  if (!feeScan) return;
+  const { curve, lp } = feeScan.scan;
+  const sum = (list: Array<{ sol: number }>) => list.reduce((s, x) => s + x.sol, 0);
+  const curveUnclaimed = sum(curve), lpUnclaimed = sum(lp), claimed = curve.reduce((s, c) => s + c.claimedSol, 0), total = curve.reduce((s, c) => s + c.totalSol, 0);
+  $('fees-curve').textContent = money(curveUnclaimed);
+  $('fees-curve-sub').textContent = `${curve.length} pool${curve.length === 1 ? '' : 's'}`;
+  $('fees-lp').textContent = money(lpUnclaimed);
+  $('fees-lp-sub').textContent = `${lp.length} locked position${lp.length === 1 ? '' : 's'}${lp.some((p) => p.tokens > 0) ? ` + ${amount(lp.reduce((s, p) => s + p.tokens, 0))} tokens` : ''}`;
+  $('fees-claimed').textContent = money(claimed);
+  $('fees-total').textContent = money(total);
+  const name = (mint: string) => { const l = realLaunches().find((x) => x.mint === mint); return l ? `<a href="#/token/${encodeURIComponent(mint)}"><b>${escapeHtml(l.symbol)}</b></a>` : `<span class="mono">${short(mint)}</span>`; };
+  $('fees-rows').innerHTML = [
+    ...curve.map((c) => `<tr><td>${name(c.mint)}</td><td class="faint">Curve${c.migrated ? ' · graduated' : ''}</td><td>${fmt(c.sol, 6)} SOL</td><td>${fmt(c.claimedSol, 6)} SOL</td><td>${fmt(c.totalSol, 6)} SOL</td></tr>`),
+    ...lp.map((p) => `<tr><td>${name(p.mint)}</td><td class="faint">Locked LP</td><td>${fmt(p.sol, 6)} SOL${p.tokens > 0 ? ` + ${amount(p.tokens)}` : ''}</td><td class="faint">—</td><td class="faint">—</td></tr>`),
+  ].join('') || '<tr><td colspan="5" class="faint">No Noxmint pools under configs this wallet claims for.</td></tr>';
+  const claimable = curve.some((c) => c.sol > 0) || lp.some((p) => p.sol > 0 || p.tokens > 0);
+  $<HTMLButtonElement>('fees-claim-all').disabled = !isClaimer || !claimable;
+  $('fees-status').textContent = `Read from devnet ${ago(feeScan.at)}.${!isClaimer ? ' Connect the fee claimer wallet to claim.' : claimable ? ' Claim all asks your wallet to sign one transaction per pool or position.' : ' Nothing to claim right now.'}`;
+}
+
+$('fees-refresh').addEventListener('click', () => { feeScan = null; renderFees(); });
+$('fees-claim-all').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('fees-claim-all');
+  const status = $('fees-status');
+  const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
+  const provider = (w.phantom?.solana || w.solana) as { connect?: () => Promise<{ publicKey: import('@solana/web3.js').PublicKey }>; signAllTransactions?: <T>(txs: T[]) => Promise<T[]>; signTransaction?: <T>(tx: T) => Promise<T> } | undefined;
+  if (!provider?.connect || !provider.signTransaction || !feeScan) return;
+  button.disabled = true;
+  try {
+    const wallet = await provider.connect();
+    if (wallet.publicKey.toBase58() !== feeClaimer()) throw new Error('Connect the fee claimer wallet to claim.');
+    const [{ buildPartnerClaims }, { Connection }] = await Promise.all([import('./partner-fees.mjs'), import('@solana/web3.js')]);
+    const connection = new Connection(rpcUrl, 'confirmed');
+    const claims = await buildPartnerClaims(connection, feeScan.scan, feeClaimer());
+    if (!claims.length) throw new Error('Nothing to claim right now.');
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+    for (const c of claims) { c.tx.recentBlockhash = blockhash; c.tx.feePayer = wallet.publicKey; }
+    status.textContent = `Approve ${claims.length} claim${claims.length === 1 ? '' : 's'} in your wallet…`;
+    const signed = provider.signAllTransactions ? await provider.signAllTransactions(claims.map((c) => c.tx)) : await Promise.all(claims.map((c) => provider.signTransaction!(c.tx)));
+    let done = 0, sol = 0;
+    for (const [i, tx] of signed.entries()) {
+      const simulation = await connection.simulateTransaction(tx);
+      if (simulation.value.err) throw new Error(`${claims[i].label} simulation failed: ${JSON.stringify(simulation.value.err)}`);
+      const signature = await connection.sendRawTransaction(tx.serialize());
+      const confirmation = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed');
+      if (confirmation.value.err) throw new Error(`${claims[i].label} failed: ${JSON.stringify(confirmation.value.err)}`);
+      done++; sol += claims[i].sol;
+    }
+    toast(`<span class="radar"></span><span>Claimed ${fmt(sol, 4)} SOL in Noxmint fees</span>`);
+    feeScan = null;
+    renderFees();
+    status.textContent = `Claimed ${done} of ${claims.length}. Refreshing…`;
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Claim failed.';
+    button.disabled = false;
+  }
+});
+
 // ---------- First buy estimate ----------
 
 function renderDevBuy() {
@@ -1297,7 +1384,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) =
   document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => { b.classList.toggle('active', b === button); b.setAttribute('aria-pressed', String(b === button)); });
   renderDiscover();
 }));
-addEventListener('noxmint:wallet', () => { if (currentPage.startsWith('portfolio')) renderPortfolio(); });
+addEventListener('noxmint:wallet', () => { if (currentPage.startsWith('portfolio')) renderPortfolio(); if (currentPage.startsWith('fees')) renderFees(); });
 addEventListener('hashchange', route);
 initLaunchForm();
 initWallet(rpcUrl);

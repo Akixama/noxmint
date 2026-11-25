@@ -375,7 +375,7 @@
         </section>
         <section class="wrap">
           <div class="wallet-grid">
-            <div class="panel wallet-card"><span>Wallet</span><strong class="mono" style="font-size: 20px" id="wallet-address">—</strong><p id="wallet-message">Connect a Solana wallet set to devnet.</p></div>
+            <div class="panel wallet-card"><span>Wallet</span><strong class="mono" style="font-size: 20px" id="wallet-address">—</strong><p id="wallet-message">Connect a Solana wallet set to devnet.</p><a class="linkish" id="fees-link" href="#/fees" hidden>Noxmint fees <span class="arrow">↗</span></a></div>
             <div class="panel wallet-card"><span>Public balance</span><strong id="wallet-balance">—</strong><p>Devnet SOL, readable by anyone</p></div>
             <div class="panel wallet-card"><span>Private balance</span><strong id="private-balance"><span class="veil">Encrypted</span></strong><p id="privacy-status">Sign one message to open it in this browser. Keys stay in memory and are never stored.</p><button type="button" class="linkish" id="privacy-read-button">Open private balance <span class="arrow">↗</span></button></div>
           </div>
@@ -432,6 +432,32 @@
             <div class="section-head"><div><h2 class="h2xl" style="font-size: clamp(32px, 4vw, 48px)">Your launches.</h2></div></div>
             <div class="card-grid" id="my-grid"></div>
             <div class="empty" id="my-empty"><strong>Nothing here yet</strong><span id="my-empty-text">Connect a wallet to see the tokens you launched.</span><a href="#/launch">Launch a token ↗</a></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- FEES (fee claimer only) -->
+      <div class="page" data-page="fees" hidden>
+        <section class="wrap fees-page">
+          <div class="section-head">
+            <div>
+              <span class="kicker">Fee claimer</span>
+              <h1 class="h2xl" style="font-size: clamp(36px, 5vw, 60px)">Noxmint fees.</h1>
+              <p class="priv-lede">Noxmint's 20% of every curve's trading fee after Meteora's cut, plus the fees on the locked LP positions it gets when a launch graduates. Only the configs' fee claimer wallet can claim.</p>
+            </div>
+            <button type="button" class="button button-quiet button-small" id="fees-refresh">Refresh</button>
+          </div>
+          <div class="tk-stats fees-stats">
+            <div><span>Unclaimed, curves</span><strong id="fees-curve">—</strong><small id="fees-curve-sub"></small></div>
+            <div><span>Unclaimed, LP</span><strong id="fees-lp">—</strong><small id="fees-lp-sub"></small></div>
+            <div><span>Claimed so far</span><strong id="fees-claimed">—</strong><small>curve fees</small></div>
+            <div><span>Earned in total</span><strong id="fees-total">—</strong><small>curve fees, all time</small></div>
+            <div><span>Fee claimer</span><strong class="mono" id="fees-claimer" style="font-size: 15px">—</strong><small id="fees-claimer-sub"></small></div>
+          </div>
+          <div class="panel" style="margin-top: 16px">
+            <div class="panel-head"><strong>By launch</strong><button type="button" class="button button-primary button-small" id="fees-claim-all" disabled>Claim all</button></div>
+            <div class="panel-body"><div class="table-scroll"><table class="trade-table port-table"><thead><tr><th>Token</th><th>Source</th><th>Unclaimed</th><th>Claimed</th><th>Total</th></tr></thead><tbody id="fees-rows"></tbody></table></div>
+            <p class="status-line" id="fees-status">Reading devnet…</p></div>
           </div>
         </section>
       </div>

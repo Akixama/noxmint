@@ -17,7 +17,8 @@
     "index:devnet": "node scripts/index-devnet.mjs",
     "smoke:graduate": "node scripts/smoke-graduate-devnet.mjs",
     "smoke:metadata": "node scripts/smoke-metadata.mjs",
-    "smoke:privacy": "node scripts/smoke-privacy-devnet.mjs"
+    "smoke:privacy": "node scripts/smoke-privacy-devnet.mjs",
+    "claim:fees": "node scripts/claim-fees-devnet.mjs"
   },
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.0",
