@@ -1,37 +1,359 @@
-import '../app.js';
-import '../motion.js';
 import { Buffer } from 'buffer';
 import type { TradeQuote } from './trade';
+import { mountHero } from './ui/hero';
+import { ago, artSquare, badge, compact, countUp, escapeHtml, fmt, moonPath, short, tokenArt, toast } from './ui/kit';
+import { isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
+import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 
 // Solana and Meteora SDK modules expect Buffer in browser globals.
 (globalThis as typeof globalThis & { Buffer: typeof Buffer }).Buffer = Buffer;
 
-// Keep the product shell independent of SDK loading. The chain code is imported
-// only after a deliberate devnet launch action and a deployed config is found.
 type Fee = 2 | 3 | 4;
 type ConfigFile = { network: 'devnet'; creatorFeeShare: 80; configs: Record<string, string>; legacyConfigs?: Record<string, string> };
-const button = document.getElementById('deploy-button') as HTMLButtonElement;
-const status = document.getElementById('deploy-status') as HTMLParagraphElement;
+type ChainPool = { mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; progress: number; migrated: boolean };
+type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolumeLamports: string; complete: boolean; recentTrades: Array<{ signature: string; side: 'buy' | 'sell'; baseAmountRaw: string; quoteAmountLamports: string; blockTime?: number }> };
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || (location.protocol === 'https:' ? `${location.origin}/api/rpc` : 'https://api.devnet.solana.com');
+const NOXTEST_MINT = 'CaaJd7pMLWFfE1QBYDcGaY5toKSVSE6M33XqaUEYedGW';
+
 let configs: ConfigFile | null = null;
-let marketPools: Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; progress: number; migrated: boolean }> = [];
-let selectedPool: (typeof marketPools)[number] | null = null;
-let acceptedQuote: TradeQuote | null = null;
-let quoteRequest = 0;
-type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolumeLamports: string; complete: boolean; recentTrades: Array<{ signature: string; side: 'buy' | 'sell'; baseAmountRaw: string; quoteAmountLamports: string }> };
+let chainPools: ChainPool[] = [];
 let indexedAt = '';
 let indexedPools = new Map<string, IndexedPool>();
-let marketFilter: 'all' | 'live' | 'graduated' = 'all';
-const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || (location.protocol === 'https:' ? `${location.origin}/api/rpc` : 'https://api.devnet.solana.com');
-const tradePanel = document.getElementById('trade-panel') as HTMLFormElement;
-const tradeStatus = document.getElementById('trade-status') as HTMLParagraphElement;
-const quoteButton = document.getElementById('trade-quote-button') as HTMLButtonElement;
-const tradeButton = document.getElementById('trade-submit-button') as HTMLButtonElement;
+let samples = sampleLaunches();
+let marketState: 'loading' | 'ready' | 'error' = 'loading';
+let marketFilter: 'all' | 'new' | 'live' | 'graduated' = 'all';
+let selected: Launch | null = null;
+let acceptedQuote: TradeQuote | null = null;
+let quoteRequest = 0;
+const seenSignatures = new Set<string>();
+let currentPage = '';
+
+// ---------- Data ----------
+
+function realLaunches(): Launch[] {
+  return chainPools.map((pool) => {
+    const indexed = indexedPools.get(pool.pool);
+    const trades: Trade[] = indexed && indexed.mint === pool.mint
+      ? indexed.recentTrades.map((t) => ({ side: t.side, tokens: Number(t.baseAmountRaw) / 1e6, sol: Number(t.quoteAmountLamports) / 1e9, time: t.blockTime ? t.blockTime * 1000 : undefined, signature: t.signature, sample: false }))
+      : [];
+    const times = trades.map((t) => t.time).filter((t): t is number => !!t);
+    return {
+      ...pool,
+      sample: false,
+      indexed: !!indexed,
+      trades,
+      createdAt: times.length ? Math.min(...times) : undefined,
+      volumeSol: indexed ? Number(indexed.quoteVolumeLamports) / 1e9 : undefined,
+      tradeCount: indexed?.tradeCount,
+      image: pool.mint === NOXTEST_MINT ? '/devnet-test/mark.svg' : undefined,
+      description: pool.mint === NOXTEST_MINT
+        ? "Noxmint's first devnet launch. It ran the whole path: launch, buys and sells, fee claims and graduation."
+        : `Launched on Noxmint devnet with a fixed ${pool.fee}% trading fee.`,
+    };
+  });
+}
+
+function allLaunches() { return [...realLaunches(), ...samples]; }
+const findLaunch = (mint: string) => allLaunches().find((l) => l.mint === mint) || null;
+
+// ---------- Rendering helpers ----------
+
+function statusBadge(l: Launch) {
+  if (l.migrated) return badge('graduated', 'Graduated');
+  if (isNew(l)) return badge('new', 'New');
+  return badge('curve', `${Math.round(l.progress * 100)}% to full`, l.progress);
+}
+
+function card(l: Launch, index: number) {
+  const el = document.createElement('article');
+  el.className = `launch-card${selected?.mint === l.mint ? ' selected' : ''}`;
+  el.style.setProperty('--i', String(index));
+  const art = document.createElement('div');
+  art.className = 'card-art';
+  art.innerHTML = l.image ? `<img class="art art-blur" src="${encodeURI(l.image)}" alt="" loading="lazy" /><img class="art art-fit" src="${encodeURI(l.image)}" alt="" loading="lazy" />` : tokenArt(l.mint);
+  const tags = document.createElement('div');
+  tags.className = 'card-tags';
+  tags.append(statusBadge(l));
+  if (l.sample) tags.append(badge('sample', 'Sample'));
+  const fee = document.createElement('span');
+  fee.className = 'badge fee-chip';
+  fee.textContent = `${l.fee}% fee`;
+  art.append(tags, fee);
+  const body = document.createElement('div');
+  body.className = 'card-body';
+  const raised = raisedSol(l);
+  body.innerHTML = `
+    <div class="card-title"><strong>${escapeHtml(l.name)}</strong><span>$${escapeHtml(l.symbol)}</span></div>
+    <div class="card-figure"><strong>${l.migrated ? '10' : fmt(raised, 2)}<span class="unit">SOL</span></strong><span>${l.migrated ? 'curve complete' : 'raised of 10'}</span></div>
+    <div class="progress" style="--p: ${Math.min(1, l.progress)}; --i: ${index}"><i></i></div>
+    <div class="card-stats">
+      <div><span>Trades</span><b>${l.tradeCount ?? '—'}</b></div>
+      <div><span>Volume</span><b>${l.volumeSol !== undefined ? `${fmt(l.volumeSol, 2)} SOL` : '—'}</b></div>
+      <div><span>Creator</span><b>${l.creatorFeeShare}%</b></div>
+    </div>
+    <div class="card-foot"><span>${l.createdAt ? `Launched ${ago(l.createdAt)}` : 'On devnet'}</span><span class="view">View <span class="arrow">→</span></span></div>`;
+  const link = document.createElement('a');
+  link.className = 'card-link';
+  link.href = `#/token/${encodeURIComponent(l.mint)}`;
+  link.setAttribute('aria-label', `${l.name}${l.sample ? ' (sample)' : ''}`);
+  el.append(art, body, link);
+  return el;
+}
+
+function sortLaunches(list: Launch[], order: string) {
+  const by = {
+    newest: (a: Launch, b: Launch) => (b.createdAt || 0) - (a.createdAt || 0),
+    raised: (a: Launch, b: Launch) => raisedSol(b) - raisedSol(a),
+    progress: (a: Launch, b: Launch) => (b.migrated ? -1 : b.progress) - (a.migrated ? -1 : a.progress),
+    trades: (a: Launch, b: Launch) => (b.tradeCount || 0) - (a.tradeCount || 0),
+  }[order] || (() => 0);
+  return [...list].sort((a, b) => (a.sample === b.sample ? by(a, b) : a.sample ? 1 : -1));
+}
+
+function renderSampleBanners() {
+  const on = sampleDataOn && samples.length > 0;
+  document.querySelectorAll<HTMLElement>('[data-sample-banner]').forEach((el) => {
+    el.hidden = !on;
+    el.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg><span>Sample data is on. Launches tagged Sample are made up to show how the market looks. They can\'t be traded and never link to the chain.</span>';
+  });
+}
+
+function renderHome() {
+  const real = realLaunches();
+  const volume = real.reduce((sum, l) => sum + (l.volumeSol || 0), 0);
+  countUp(document.querySelector('[data-count="launches"]')!, real.length, (n) => String(Math.round(n)));
+  countUp(document.querySelector('[data-count="volume"]')!, volume, (n) => fmt(n, 2));
+  countUp(document.querySelector('[data-count="graduated"]')!, real.filter((l) => l.migrated).length, (n) => String(Math.round(n)));
+  $('hero-status').textContent = marketState === 'error' ? 'Devnet read unavailable' : marketState === 'loading' ? 'Reading Solana devnet' : 'Live on Solana devnet';
+  const grid = $('home-grid');
+  grid.replaceChildren(...sortLaunches(allLaunches(), 'newest').slice(0, 8).map(card));
+  renderStrip();
+}
+
+function renderStrip() {
+  const events = allLaunches().flatMap((l) => l.trades.filter((t) => t.time).map((t) => ({ l, t })))
+    .sort((a, b) => b.t.time! - a.t.time!).slice(0, 16);
+  const track = $('live-track');
+  track.replaceChildren(...events.map(({ l, t }, i) => {
+    const a = document.createElement('a');
+    a.className = 'event';
+    a.href = `#/token/${encodeURIComponent(l.mint)}`;
+    a.style.animationDelay = `${i * 40}ms`;
+    a.innerHTML = `<span style="width: 32px; height: 32px; border-radius: 999px; overflow: hidden; flex-shrink: 0">${artSquare(l.mint, l.image)}</span><b>${escapeHtml(l.symbol)}</b><span class="side-${t.side}">${t.side === 'buy' ? 'bought' : 'sold'}</span><span class="num">${fmt(t.sol)} SOL</span><span class="faint">${ago(t.time!)}</span>${t.sample ? '<span class="faint">· Sample</span>' : ''}`;
+    return a;
+  }));
+  if (!events.length) track.innerHTML = '<span class="faint" style="font-size: 13px">No trades indexed yet</span>';
+}
+
+function renderDiscover() {
+  const all = allLaunches();
+  const now = Date.now();
+  const counts = { all: all.length, new: all.filter((l) => isNew(l, now)).length, live: all.filter((l) => !l.migrated).length, graduated: all.filter((l) => l.migrated).length };
+  for (const [key, value] of Object.entries(counts)) document.querySelector(`[data-filter-count="${key}"]`)!.textContent = String(value);
+  countUp($('disc-live'), counts.live, (n) => String(Math.round(n)));
+  countUp($('disc-grad'), counts.graduated, (n) => String(Math.round(n)));
+  countUp($('disc-new'), counts.new, (n) => String(Math.round(n)));
+  const query = $<HTMLInputElement>('market-search').value.trim().toLowerCase();
+  const shown = sortLaunches(all.filter((l) => {
+    if (marketFilter === 'new' && !isNew(l, now)) return false;
+    if (marketFilter === 'live' && l.migrated) return false;
+    if (marketFilter === 'graduated' && !l.migrated) return false;
+    return !query || [l.name, l.symbol, l.mint].some((v) => v.toLowerCase().includes(query));
+  }), $<HTMLSelectElement>('market-sort').value);
+  $('market-grid').replaceChildren(...shown.map(card));
+  $('market-empty').hidden = shown.length > 0;
+  const real = all.filter((l) => !l.sample).length;
+  const source = marketState === 'loading' ? 'Reading devnet…' : marketState === 'error' && !real ? 'Devnet read unavailable' : indexedAt ? `Indexed ${ago(Date.parse(indexedAt))}` : 'Live devnet';
+  $('market-source').textContent = `${shown.length} launch${shown.length === 1 ? '' : 'es'} · ${real} on-chain · ${source}`;
+}
+
+function curveChart(l: Launch) {
+  const W = 640, H = 260, L = 48, R = 24, T = 32, B = 36;
+  const pw = W - L - R, ph = H - T - B;
+  const k = 0.25;
+  const price = (sol: number) => Math.pow(1 + k * sol, 2);
+  const p0 = price(0), p10 = price(10);
+  const X = (sol: number) => L + (sol / 10) * pw;
+  const Y = (sol: number) => T + (1 - (price(sol) - p0) / (p10 - p0)) * ph;
+  const raised = l.migrated ? 10 : raisedSol(l);
+  const pts = (to: number) => Array.from({ length: 61 }, (_, i) => (i / 60) * to).map((s) => `${X(s).toFixed(1)},${Y(s).toFixed(1)}`).join(' ');
+  const grid = [0, 2.5, 5, 7.5, 10].map((s) => `<line x1="${X(s)}" y1="${T}" x2="${X(s)}" y2="${T + ph}" stroke="rgba(240,239,234,.06)"/><text x="${X(s)}" y="${H - 12}" text-anchor="middle">${s} SOL</text>`).join('');
+  const mx = X(raised), my = Y(raised);
+  return `
+    <defs><linearGradient id="fillg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f2e9" stop-opacity=".22"/><stop offset="1" stop-color="#f4f2e9" stop-opacity="0"/></linearGradient></defs>
+    ${grid}
+    <line x1="${L}" y1="${T + ph}" x2="${L + pw}" y2="${T + ph}" stroke="rgba(240,239,234,.14)"/>
+    <text x="${L - 8}" y="${T + 4}" text-anchor="end">price</text>
+    <polyline points="${pts(10)}" fill="none" stroke="rgba(240,239,234,.22)" stroke-dasharray="3 5"/>
+    ${raised > 0 ? `<polygon points="${X(0)},${T + ph} ${pts(raised)} ${mx},${T + ph}" fill="url(#fillg)"/><polyline class="curve-lit" pathLength="1" points="${pts(raised)}" fill="none" stroke="#f4f2e9" stroke-width="2"/>` : ''}
+    <line x1="${X(10)}" y1="${T}" x2="${X(10)}" y2="${T + ph}" stroke="rgba(240,239,234,.3)" stroke-dasharray="2 4"/>
+    <text x="${X(10) - 6}" y="${T + ph - 8}" text-anchor="end">graduation</text>
+    <circle cx="${mx}" cy="${my}" r="16" fill="rgba(244,242,233,.08)"/>
+    <circle cx="${mx}" cy="${my}" r="9" fill="#0b0b0d" stroke="rgba(244,242,233,.5)"/>
+    <path d="${moonPath(mx, my, 8.5, l.migrated ? 1 : l.progress)}" fill="#f4f2e9"/>
+    <text x="${mx > W - 140 ? mx - 18 : mx + 16}" y="${my + (my < T + 30 ? 26 : -14)}" text-anchor="${mx > W - 140 ? 'end' : 'start'}" style="fill: #f0efea">${fmt(raised, 2)} SOL${l.migrated ? ' · complete' : ''}</text>`;
+}
+
+function renderToken(mint: string) {
+  const l = findLaunch(mint);
+  if (!l) {
+    $('trade-title').textContent = marketState === 'loading' ? 'Loading…' : 'Launch not found';
+    $('token-meta').replaceChildren();
+    $('token-desc').textContent = marketState === 'loading' ? 'Reading devnet.' : 'This mint is not a verified Noxmint launch.';
+    return;
+  }
+  if (selected?.mint !== l.mint) clearTradeQuote();
+  selected = l;
+  document.title = `${l.name} ($${l.symbol}) · Noxmint`;
+  $('token-art').innerHTML = artSquare(l.mint, l.image);
+  $('trade-title').textContent = l.name;
+  const meta = $('token-meta');
+  meta.replaceChildren();
+  const sym = document.createElement('span'); sym.className = 'mono'; sym.textContent = `$${l.symbol}`;
+  meta.append(sym, statusBadge(l));
+  if (l.sample) meta.append(badge('sample', 'Sample'));
+  if (!l.sample) {
+    const copy = document.createElement('button');
+    copy.type = 'button'; copy.className = 'copy'; copy.title = 'Copy mint address';
+    copy.innerHTML = `${short(l.mint)} <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>`;
+    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(l.mint); copy.firstChild!.textContent = 'Copied '; setTimeout(() => (copy.firstChild!.textContent = `${short(l.mint)} `), 1400); } catch { /* clipboard unavailable */ } });
+    meta.append(copy);
+  }
+  if (l.createdAt) { const age = document.createElement('span'); age.textContent = `Launched ${ago(l.createdAt)}`; meta.append(age); }
+  $('token-desc').textContent = l.description;
+  const links = $('token-links');
+  links.innerHTML = l.sample ? '' : `<a class="button button-quiet button-small" href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan <span class="arrow">↗</span></a>`;
+  const sampleNote = $('token-sample');
+  sampleNote.hidden = !l.sample;
+  sampleNote.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg><span>This is a sample launch. Its numbers and trades are made up and it can\'t be traded.</span>';
+
+  const raised = l.migrated ? 10 : raisedSol(l);
+  $('stat-raised').innerHTML = `${fmt(raised, 2)}<span class="unit">/ 10 SOL</span>`;
+  $('trade-stat-volume').innerHTML = l.volumeSol !== undefined ? `${fmt(l.volumeSol, 2)}<span class="unit">SOL</span>` : '—';
+  $('trade-stat-swaps').textContent = l.tradeCount !== undefined ? String(l.tradeCount) : '—';
+  $('trade-stat-stage').textContent = l.migrated ? 'Graduated' : `${Math.round(l.progress * 100)}% full`;
+  $('curve-chart').innerHTML = curveChart(l);
+  $('chart-caption').textContent = l.migrated ? 'Complete' : `${fmt(10 - raised, 2)} SOL to graduation`;
+  $('chart-note').textContent = l.migrated ? '10 SOL in → migrated to Meteora DAMM v2, liquidity locked' : `${fmt(raised, 2)} SOL in → graduates at 10 SOL`;
+
+  // Trades
+  $('tab-trades-count').textContent = String(l.tradeCount ?? l.trades.length);
+  const body = $('trade-history-list');
+  body.replaceChildren(...l.trades.slice(0, 12).map((t) => {
+    const tr = document.createElement('tr');
+    const tx = t.signature && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(t.signature)
+      ? `<a href="https://solscan.io/tx/${encodeURIComponent(t.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer" class="mono">${short(t.signature)} ↗</a>`
+      : '<span class="faint">Sample</span>';
+    tr.innerHTML = `<td><span class="side ${t.side}">${t.side === 'buy' ? 'Buy' : 'Sell'}</span></td><td>${compact(t.tokens)}</td><td>${fmt(t.sol)}</td><td class="faint">${t.time ? ago(t.time) : '—'}</td><td>${tx}</td>`;
+    return tr;
+  }));
+  $('trade-history-status').textContent = l.sample ? '' : !l.indexed ? 'Trades appear once the devnet index picks this pool up.' : indexedAt ? `From the devnet index, updated ${ago(Date.parse(indexedAt))}.` : '';
+  if (!l.trades.length && l.indexed) $('trade-history-status').textContent = 'No trades yet. Be the first.';
+
+  // Rules
+  $('proof-mint').textContent = l.sample ? 'Sample' : l.mint;
+  $('proof-creator').textContent = l.sample ? 'Sample' : l.creator;
+  $('proof-config').textContent = l.sample ? 'Sample' : l.config;
+  $('proof-fee').textContent = `${l.fee}% fixed · ${l.creatorFeeShare}% creator / ${100 - l.creatorFeeShare}% Noxmint after Meteora's cut`;
+  $('proof-progress').textContent = l.migrated ? 'Reached · migrated to DAMM v2' : `${Math.round(l.progress * 100)}% of the 10 SOL threshold`;
+
+  // Ticket
+  const stage = $('trade-stage'); stage.replaceChildren(statusBadge(l));
+  $('trade-graduated').hidden = !l.migrated || l.sample;
+  $('trade-sample').hidden = !l.sample;
+  $('trade-workflow').hidden = l.migrated || l.sample;
+  $<HTMLAnchorElement>('graduated-explorer').href = `https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet`;
+  $<HTMLButtonElement>('trade-quote-button').disabled = l.migrated || l.sample || !configs;
+  $('trade-status').textContent = l.sample || l.migrated ? '' : 'Trades are public on devnet. Get a live quote before you sign.';
+  updateUnit();
+
+  // Timeline
+  const firstTrade = l.trades.length ? Math.min(...l.trades.filter((t) => t.time).map((t) => t.time!)) : undefined;
+  const steps: Array<[boolean, string, string]> = [
+    [true, 'Launched', l.createdAt ? ago(l.createdAt) : 'devnet'],
+    [!!firstTrade || (l.tradeCount || 0) > 0, 'First trade', firstTrade ? ago(firstTrade) : '—'],
+    [l.migrated, 'Graduated at 10 SOL', l.migrated ? 'done' : `${Math.round(l.progress * 100)}%`],
+    [l.migrated, 'Liquidity locked in DAMM v2', l.migrated ? 'permanent' : 'after graduation'],
+  ];
+  $('timeline').innerHTML = steps.map(([done, label, meta]) => `<div class="${done ? 'done' : ''}"><i></i><span>${label}</span><small>${meta}</small></div>`).join('');
+}
+
+function renderPortfolio() {
+  const mine = connectedWallet ? realLaunches().filter((l) => l.creator === connectedWallet) : [];
+  $('my-grid').replaceChildren(...mine.map(card));
+  $('my-empty').hidden = mine.length > 0;
+  $('my-empty-text').textContent = connectedWallet ? 'This wallet hasn\'t launched a token on Noxmint yet.' : 'Connect a wallet to see the tokens you launched.';
+}
+
+function renderRows() {
+  const steps: Array<[string, string, HTMLElement]> = [
+    ['Launch', 'Pick a name, a picture and a 2–4% fee. One billion tokens are minted and the mint authority is revoked.', badge('curve', 'New moon', 0.04)],
+    ['Trade on the curve', 'Anyone can buy and sell from the first second. The price rises as SOL comes in, and every trade is public.', badge('curve', 'Waxing', 0.5)],
+    ['Graduate', 'At 10 SOL the pool moves to Meteora DAMM v2 and its liquidity is locked for good. The creator keeps 80% of fees.', badge('graduated', 'Full moon')],
+    ['Hold unseen', 'Move tokens into a Privacy Rings balance. The amount is encrypted; only your viewing key can read it.', badge('planned', 'In development')],
+  ];
+  const rows = (target: string, list: typeof steps) => $(target).replaceChildren(...list.map(([title, text, b], i) => {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<span class="idx">0${i + 1}</span><h3>${title}</h3><p>${text}</p>`;
+    row.append(b); return row;
+  }));
+  rows('home-rows', steps);
+  rows('how-rows', steps.map(([t, x, b]) => [t, x, b.cloneNode(true) as HTMLElement]));
+  rows('status-rows', [
+    ['Product and market', 'Launch flow, market, token pages and the devnet index are live.', badge('built', 'Built')],
+    ['Meteora devnet integration', 'Launch, trades, fee claims and graduation verified on devnet. Browser-wallet tests remain.', badge('curve', 'Wallet tests left', 0.8)],
+    ['Private holding', 'Reading a Privacy Rings balance works. Deposit, transfer and withdraw are next.', badge('curve', 'Balance read only', 0.3)],
+    ['Mainnet', 'After end-to-end tests, dependency fixes and an independent security review.', badge('gated', 'Gated')],
+  ]);
+}
+
+// ---------- Router ----------
+
+const legacy: Record<string, string> = { '#home': '#/', '#discover': '#/discover', '#launch': '#/launch', '#wallet': '#/portfolio', '#protocol': '#/how', '#mechanism': '#/how', '#build-status': '#/how' };
+
+function route() {
+  if (legacy[location.hash]) { history.replaceState(null, '', legacy[location.hash]); }
+  const [page = '', arg = ''] = location.hash.replace(/^#\/?/, '').split('/');
+  const name = ['discover', 'token', 'launch', 'portfolio', 'how'].includes(page) ? page : 'home';
+  const key = `${name}/${arg}`;
+  if (key !== currentPage) {
+    document.querySelectorAll<HTMLElement>('[data-page]').forEach((el) => { el.hidden = el.dataset.page !== name; });
+    document.querySelectorAll<HTMLAnchorElement>('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === (name === 'token' ? 'discover' : name)));
+    if (currentPage) window.scrollTo({ top: 0, behavior: 'auto' });
+    const active = document.querySelector<HTMLElement>(`[data-page="${name}"]`);
+    active?.classList.remove('page'); void active?.offsetWidth; active?.classList.add('page');
+    currentPage = key;
+    if (name !== 'token') document.title = 'Noxmint · Launch openly. Hold unseen.';
+  }
+  render();
+}
+
+function render() {
+  const [page = '', arg = ''] = currentPage.split('/');
+  renderSampleBanners();
+  if (page === 'home') renderHome();
+  if (page === 'discover') renderDiscover();
+  if (page === 'token') renderToken(decodeURIComponent(arg));
+  if (page === 'portfolio') renderPortfolio();
+}
+
+// ---------- Trading ----------
+
+const tradeStatus = $('trade-status');
+const quoteButton = $<HTMLButtonElement>('trade-quote-button');
+const tradeButton = $<HTMLButtonElement>('trade-submit-button');
+const tradeSide = () => ((document.querySelector('input[name="trade-side"]:checked') as HTMLInputElement | null)?.value || 'buy') as 'buy' | 'sell';
+
+function updateUnit() { $('trade-unit').textContent = tradeSide() === 'buy' ? 'SOL' : (selected?.symbol || 'TOKEN'); }
 
 function clearTradeQuote() {
   quoteRequest++;
   acceptedQuote = null;
   tradeButton.disabled = true;
-  (document.getElementById('trade-quote') as HTMLDivElement).hidden = true;
+  $('trade-quote').hidden = true;
+  $('trade-panel').classList.remove('ready');
 }
 
 function formatRaw(raw: string, decimals: number) {
@@ -41,151 +363,32 @@ function formatRaw(raw: string, decimals: number) {
   return fraction ? `${whole}.${fraction}` : whole;
 }
 
-function formatTradeAmount(raw: string, decimals: number) {
-  const exact = formatRaw(raw, decimals);
-  const value = Number(exact);
-  if (!Number.isFinite(value)) return exact;
-  return new Intl.NumberFormat('en-US', { notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: value < 1 ? 6 : value < 1000 ? 4 : 2 }).format(value);
-}
-
-function renderHistory() {
-  const status = document.getElementById('trade-history-status') as HTMLElement;
-  const list = document.getElementById('trade-history-list') as HTMLDivElement;
-  list.replaceChildren();
-  const indexed = selectedPool && indexedPools.get(selectedPool.pool);
-  const volume = document.getElementById('trade-stat-volume') as HTMLElement;
-  const swaps = document.getElementById('trade-stat-swaps') as HTMLElement;
-  if (!indexed || indexed.mint !== selectedPool?.mint) {
-    status.textContent = 'Indexing pending'; volume.textContent = '—'; swaps.textContent = '—';
-    list.textContent = 'Recent trades will appear when the devnet index updates.';
-    return;
-  }
-  const time = new Date(indexedAt).toLocaleString();
-  status.textContent = `${indexed.complete ? 'Updated' : 'Partial index · updated'} ${time}`;
-  const exactVolume = formatRaw(indexed.quoteVolumeLamports, 9);
-  volume.textContent = `${Number(exactVolume).toLocaleString('en-US', { maximumFractionDigits: 2 })} SOL`;
-  volume.title = `${exactVolume} SOL`;
-  swaps.textContent = String(indexed.tradeCount);
-  for (const trade of indexed.recentTrades.slice(0, 5)) {
-    if (!/^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(trade.signature)) continue;
-    const link = document.createElement('a');
-    link.href = `https://solscan.io/tx/${encodeURIComponent(trade.signature)}?cluster=devnet`;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.title = `${trade.side === 'buy' ? 'Buy' : 'Sell'} · ${formatRaw(trade.baseAmountRaw, 6)} ${selectedPool?.symbol || 'tokens'} · ${formatRaw(trade.quoteAmountLamports, 9)} SOL`;
-    link.setAttribute('aria-label', link.title);
-    const side = document.createElement('span');
-    side.className = `trade-side ${trade.side}`;
-    side.textContent = trade.side === 'buy' ? 'Buy' : 'Sell';
-    const amount = document.createElement('span');
-    amount.textContent = `${formatTradeAmount(trade.baseAmountRaw, 6)} ${selectedPool?.symbol || 'tokens'}`;
-    const sol = document.createElement('strong');
-    sol.textContent = `${formatTradeAmount(trade.quoteAmountLamports, 9)} SOL ↗`;
-    link.append(side, amount, sol);
-    list.append(link);
-  }
-}
-
-function selectPool(pool: (typeof marketPools)[number]) {
-  selectedPool = pool;
-  clearTradeQuote();
-  tradePanel.hidden = false;
-  (document.getElementById('trade-title') as HTMLElement).textContent = pool.name || `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
-  (document.getElementById('trade-avatar') as HTMLElement).textContent = (pool.symbol || pool.name || 'N').slice(0, 1).toUpperCase();
-  (document.getElementById('trade-pool') as HTMLParagraphElement).textContent = `$${pool.symbol || 'TOKEN'} · ${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)} · ${pool.fee}% fixed fee`;
-  (document.getElementById('trade-stage') as HTMLElement).textContent = pool.migrated ? 'Graduated' : 'On the curve';
-  (document.getElementById('trade-stat-stage') as HTMLElement).textContent = pool.migrated ? 'Graduated' : `${Math.round(pool.progress * 100)}% to graduation`;
-  (document.getElementById('proof-mint') as HTMLElement).textContent = pool.mint;
-  (document.getElementById('proof-creator') as HTMLElement).textContent = pool.creator;
-  (document.getElementById('proof-config') as HTMLElement).textContent = pool.config;
-  (document.getElementById('proof-fee') as HTMLElement).textContent = `${pool.fee}% fixed · ${pool.creatorFeeShare}% creator / ${100 - pool.creatorFeeShare}% Noxmint of non-protocol fees`;
-  (document.getElementById('proof-progress') as HTMLElement).textContent = pool.migrated ? 'Graduated to DAMM v2' : `${Math.round(pool.progress * 100)}% of 10 SOL graduation threshold`;
-  (document.getElementById('trade-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
-  (document.getElementById('graduated-explorer') as HTMLAnchorElement).href = `https://solscan.io/token/${encodeURIComponent(pool.mint)}?cluster=devnet`;
-  (document.getElementById('trade-graduated') as HTMLDivElement).hidden = !pool.migrated;
-  (document.getElementById('trade-workflow') as HTMLDivElement).hidden = pool.migrated;
-  quoteButton.disabled = pool.migrated;
-  tradeStatus.textContent = pool.migrated ? 'Graduated to Meteora DAMM v2. Curve trading is closed; use the explorer to inspect the migrated pool.' : 'Trades are public on Solana devnet. Get a live quote before signing.';
-  renderHistory();
-  renderMarket();
-  tradePanel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
-}
-
-function renderMarket() {
-  const market = document.getElementById('market-list') as HTMLDivElement;
-  market.querySelectorAll('.market-row').forEach((row) => row.remove());
-  const query = (document.getElementById('market-search') as HTMLInputElement).value.trim().toLowerCase();
-  const order = (document.getElementById('market-sort') as HTMLSelectElement).value;
-  (document.getElementById('market-sort') as HTMLSelectElement).hidden = marketPools.length < 2;
-  const shown = marketPools.filter((pool) => (marketFilter === 'all' || (marketFilter === 'graduated' ? pool.migrated : !pool.migrated)) && [pool.name, pool.symbol, pool.mint, pool.pool].some((value) => value.toLowerCase().includes(query)));
-  shown.sort((a, b) => order === 'graduation' ? b.progress - a.progress : a.mint.localeCompare(b.mint));
-  if (selectedPool && !shown.some((pool) => pool.pool === selectedPool?.pool)) {
-    selectedPool = null;
-    tradePanel.hidden = true;
-    clearTradeQuote();
-  }
-  const empty = document.getElementById('market-empty') as HTMLDivElement;
-  empty.hidden = shown.length > 0;
-  if (!shown.length && marketPools.length) {
-    empty.querySelector('strong')!.textContent = query ? 'No matching launches' : marketFilter === 'live' ? 'No launches on the curve' : 'No graduated launches';
-    empty.querySelector('p')!.textContent = query ? 'Try a token name, ticker, or mint address.' : 'Verified launches will appear here when they reach this stage.';
-    empty.querySelector('a')!.hidden = true;
-  }
-  for (const pool of shown) {
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = `market-row${selectedPool?.pool === pool.pool ? ' selected' : ''}`;
-    row.setAttribute('aria-label', `${pool.migrated ? 'Inspect graduated' : 'Trade'} ${pool.name || pool.mint} on verified ${pool.fee}% devnet curve`);
-    row.addEventListener('click', () => selectPool(pool));
-    const avatar = document.createElement('span'); avatar.className = 'token-avatar'; avatar.textContent = (pool.symbol || pool.name || 'N').slice(0, 1).toUpperCase();
-    const identity = document.createElement('span'); identity.className = 'market-identity';
-    const name = document.createElement('strong'); name.textContent = pool.name || `${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
-    const meta = document.createElement('small'); meta.textContent = `$${pool.symbol || 'TOKEN'} · ${pool.mint.slice(0, 7)}…${pool.mint.slice(-7)}`;
-    identity.append(name, meta);
-    const fee = document.createElement('span'); fee.className = 'market-fee'; fee.textContent = `${pool.fee}% fixed fee`;
-    const stage = document.createElement('span'); stage.className = `market-stage${pool.migrated ? ' graduated' : ''}`; stage.textContent = pool.migrated ? 'Graduated' : `${Math.round(pool.progress * 100)}% to graduation`;
-    const action = document.createElement('span'); action.className = 'market-action'; action.textContent = pool.migrated ? 'Inspect ↗' : 'Trade ↗';
-    row.append(avatar, identity, fee, stage, action);
-    market.append(row);
-  }
-}
-
-document.getElementById('market-search')?.addEventListener('input', renderMarket);
-document.getElementById('market-sort')?.addEventListener('change', renderMarket);
-document.querySelectorAll<HTMLButtonElement>('[data-market-filter]').forEach((filterButton) => filterButton.addEventListener('click', () => {
-  marketFilter = filterButton.dataset.marketFilter as typeof marketFilter;
-  document.querySelectorAll<HTMLButtonElement>('[data-market-filter]').forEach((item) => {
-    const active = item === filterButton;
-    item.classList.toggle('active', active);
-    item.setAttribute('aria-pressed', String(active));
-  });
-  renderMarket();
-}));
-for (const id of ['trade-side', 'trade-amount', 'trade-slippage']) document.getElementById(id)?.addEventListener('input', clearTradeQuote);
-tradePanel.addEventListener('submit', (event) => event.preventDefault());
+for (const el of document.querySelectorAll('input[name="trade-side"], #trade-amount, #trade-slippage')) el.addEventListener('input', () => { clearTradeQuote(); updateUnit(); });
+$('trade-panel').addEventListener('submit', (event) => event.preventDefault());
 
 quoteButton.addEventListener('click', async () => {
-  if (!selectedPool || !configs || selectedPool.migrated) return;
+  const l = selected;
+  if (!l || l.sample || !configs || l.migrated) return;
   clearTradeQuote();
   const request = quoteRequest;
   quoteButton.disabled = true;
-  tradeStatus.textContent = 'Reading the live pool and calculating a quote…';
+  tradeStatus.textContent = 'Reading the live pool…';
   try {
     const { quoteDevnetTrade, formatTokenAmount } = await import('./trade');
-    const side = (document.getElementById('trade-side') as HTMLSelectElement).value as 'buy' | 'sell';
-    const amount = (document.getElementById('trade-amount') as HTMLInputElement).value.trim();
-    const slippage = Number((document.getElementById('trade-slippage') as HTMLSelectElement).value);
-    const configAddress = selectedPool.config;
-    const quote = await quoteDevnetTrade(rpcUrl, selectedPool.pool, configAddress, selectedPool.fee, selectedPool.creatorFeeShare, side, amount, slippage);
-    if (request !== quoteRequest || selectedPool.pool !== quote.pool) return;
+    const side = tradeSide();
+    const amount = $<HTMLInputElement>('trade-amount').value.trim();
+    const slippage = Number($<HTMLSelectElement>('trade-slippage').value);
+    const quote = await quoteDevnetTrade(rpcUrl, l.pool, l.config, l.fee, l.creatorFeeShare, side, amount, slippage);
+    if (request !== quoteRequest || selected?.pool !== quote.pool) return;
     acceptedQuote = quote;
-    const unit = side === 'buy' ? 'tokens' : 'SOL';
+    const unit = side === 'buy' ? l.symbol : 'SOL';
     const decimals = side === 'buy' ? 6 : 9;
-    (document.getElementById('trade-output') as HTMLElement).textContent = `${formatTokenAmount(quote.expectedAmountOutRaw, decimals)} ${unit}`;
-    (document.getElementById('trade-minimum') as HTMLElement).textContent = `${formatTokenAmount(quote.minimumAmountOutRaw, decimals)} ${unit}`;
-    (document.getElementById('trade-quote') as HTMLDivElement).hidden = false;
+    $('trade-output').textContent = `${formatTokenAmount(quote.expectedAmountOutRaw, decimals)} ${unit}`;
+    $('trade-minimum').textContent = `${formatTokenAmount(quote.minimumAmountOutRaw, decimals)} ${unit}`;
+    $('trade-quote').hidden = false;
     tradeButton.disabled = false;
-    tradeStatus.textContent = 'Quote is valid for 30 seconds. Review the amount and minimum output before signing.';
+    $('trade-panel').classList.add('ready');
+    tradeStatus.textContent = 'Quote holds for 30 seconds. Check the minimum before you sign.';
   } catch (error) {
     tradeStatus.textContent = error instanceof Error ? error.message : 'Could not quote this trade.';
   } finally { quoteButton.disabled = false; }
@@ -193,19 +396,20 @@ quoteButton.addEventListener('click', async () => {
 
 tradeButton.addEventListener('click', async () => {
   const quote = acceptedQuote;
-  if (!quote || selectedPool?.migrated) return;
-  const browserWindow = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
-  const provider = (browserWindow.phantom?.solana || browserWindow.solana) as { connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown> } | undefined;
-  if (!provider?.connect || !provider.signTransaction) { tradeStatus.textContent = 'A compatible Solana wallet extension is required to trade.'; return; }
+  if (!quote || selected?.migrated || selected?.sample) return;
+  const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
+  const provider = (w.phantom?.solana || w.solana) as { connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown> } | undefined;
+  if (!provider?.connect || !provider.signTransaction) { tradeStatus.textContent = 'You need a Solana wallet extension to trade.'; return; }
   tradeButton.disabled = true;
   quoteButton.disabled = true;
   try {
     const { executeDevnetTrade } = await import('./trade');
     const wallet = await provider.connect() as { publicKey: import('@solana/web3.js').PublicKey };
-    tradeStatus.textContent = 'Rechecking the quote. Your wallet will ask you to review the devnet swap.';
+    tradeStatus.textContent = 'Rechecking the quote. Your wallet will show the swap.';
     const signedWallet = { publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof executeDevnetTrade>[0];
     const signature = await executeDevnetTrade(signedWallet, rpcUrl, quote);
-    tradeStatus.textContent = `Swap confirmed on devnet. Transaction: ${signature}`;
+    tradeStatus.textContent = `Swap confirmed on devnet: ${signature}`;
+    toast(`<span class="radar"></span><span>Swap confirmed on devnet</span>`);
     clearTradeQuote();
     if (configs) await loadMarket(configs);
   } catch (error) {
@@ -214,77 +418,83 @@ tradeButton.addEventListener('click', async () => {
   } finally { quoteButton.disabled = false; }
 });
 
+document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
+  document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((t) => { const on = t === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll<HTMLElement>('[data-tab-panel]').forEach((p) => { p.hidden = p.dataset.tabPanel !== tab.dataset.tab; });
+}));
+
+// ---------- Market data ----------
+
 async function loadConfigs() {
   try {
     const response = await fetch('/devnet-configs.json', { cache: 'no-store' });
-    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('No configs');
     const data = await response.json() as ConfigFile;
-    if (data.network !== 'devnet' || data.creatorFeeShare !== 80 || !['2', '3', '4'].every((fee) => typeof data.configs?.[fee] === 'string')) return;
+    if (data.network !== 'devnet' || data.creatorFeeShare !== 80 || !['2', '3', '4'].every((fee) => typeof data.configs?.[fee] === 'string')) throw new Error('Bad configs');
     configs = data;
-    button.disabled = false;
-    status.textContent = 'Devnet configs are available. Review the launch draft, connect a wallet, and supply a metadata URL before creating a token.';
-    await loadIndex();
-    void loadMarket(data);
-  } catch { /* The app remains a draft while configs are absent. */ }
-}
-
-async function loadMarket(data: ConfigFile) {
-  const empty = document.getElementById('market-empty') as HTMLDivElement;
-  const count = document.getElementById('launch-count') as HTMLSpanElement;
-  try {
-    const { listVerifiedPools } = await import('./chain');
-    const pools = await listVerifiedPools(rpcUrl, data);
-    marketPools = pools;
-    if (selectedPool) {
-      const refreshed = pools.find((pool) => pool.pool === selectedPool?.pool);
-      if (!refreshed) { selectedPool = null; tradePanel.hidden = true; clearTradeQuote(); }
-      else {
-        selectedPool = refreshed;
-        (document.getElementById('proof-progress') as HTMLElement).textContent = refreshed.migrated ? 'Graduated to DAMM v2' : `${Math.round(refreshed.progress * 100)}% of 10 SOL graduation threshold`;
-        (document.getElementById('trade-stage') as HTMLElement).textContent = refreshed.migrated ? 'Graduated' : 'On the curve';
-        (document.getElementById('trade-stat-stage') as HTMLElement).textContent = refreshed.migrated ? 'Graduated' : `${Math.round(refreshed.progress * 100)}% to graduation`;
-        (document.getElementById('trade-graduated') as HTMLDivElement).hidden = !refreshed.migrated;
-        (document.getElementById('trade-workflow') as HTMLDivElement).hidden = refreshed.migrated;
-        quoteButton.disabled = refreshed.migrated;
-        if (refreshed.migrated) { clearTradeQuote(); tradeStatus.textContent = 'Graduated to Meteora DAMM v2. Curve trading is closed.'; }
-      }
-    }
-    count.textContent = `${pools.length} token${pools.length === 1 ? '' : 's'}`;
-    (document.getElementById('market-source') as HTMLElement).textContent = 'Live devnet';
-    renderMarket();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Could not load devnet pools.';
-    if (marketPools.length) {
-      (document.getElementById('market-source') as HTMLElement).textContent = `Last indexed · live RPC unavailable`;
-    } else {
-      (document.getElementById('market-source') as HTMLElement).textContent = 'RPC unavailable';
-      empty.querySelector('p')!.textContent = `Devnet market read failed: ${message}`;
-    }
+    $<HTMLButtonElement>('deploy-button').disabled = false;
+    $('deploy-status').textContent = 'Devnet configs verified. Connect a wallet when you are ready.';
+    // Static snapshot paints the market at once; the live index and chain upgrade it.
+    await Promise.all([loadIndex(true, '/devnet-index.json'), loadIndex(true), loadMarket(data)]);
+  } catch {
+    marketState = 'error';
+    render();
   }
 }
 
-async function loadIndex() {
+async function loadMarket(data: ConfigFile) {
   try {
-    let response = await fetch('/api/index', { cache: 'no-store' });
-    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) response = await fetch('/devnet-index.json', { cache: 'no-store' });
+    const { listVerifiedPools } = await import('./chain');
+    chainPools = await listVerifiedPools(rpcUrl, data) as ChainPool[];
+    marketState = 'ready';
+  } catch {
+    if (!chainPools.length) marketState = 'error';
+  }
+  render();
+  // A failed live read may finish before the index; let the index decide the final state.
+}
+
+async function loadIndex(first = false, url = '/api/index') {
+  try {
+    const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
-    const snapshot = await response.json() as { network: string; indexedAt: string; market?: typeof marketPools; pools: IndexedPool[] };
+    const snapshot = await response.json() as { network: string; indexedAt: string; market?: ChainPool[]; pools: IndexedPool[] };
     if (snapshot.network !== 'devnet' || !Array.isArray(snapshot.pools) || !Number.isFinite(Date.parse(snapshot.indexedAt))) return;
+    // Never replace a newer snapshot with an older one.
+    if (indexedAt && Date.parse(snapshot.indexedAt) < Date.parse(indexedAt)) return;
     indexedAt = snapshot.indexedAt;
     indexedPools = new Map(snapshot.pools.filter((item) => item.pool && item.mint && /^\d+$/.test(item.quoteVolumeLamports) && Array.isArray(item.recentTrades)).map((item) => [item.pool, item]));
-    if (configs && Array.isArray(snapshot.market)) {
-      const knownConfigs = new Map<string, { fee: number; share: number }>([...Object.entries(configs.configs).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 80 }]), ...Object.entries(configs.legacyConfigs || {}).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 30 }])]);
-      marketPools = snapshot.market.filter((pool) => {
-        const expected = knownConfigs.get(pool.config);
+    const fresh: Array<{ symbol: string; side: string; sol: number }> = [];
+    for (const pool of indexedPools.values()) for (const t of pool.recentTrades) {
+      if (!seenSignatures.has(t.signature) && !first) fresh.push({ symbol: snapshot.market?.find((m) => m.pool === pool.pool)?.symbol || 'Token', side: t.side, sol: Number(t.quoteAmountLamports) / 1e9 });
+      seenSignatures.add(t.signature);
+    }
+    fresh.slice(0, 3).forEach((f) => toast(`<span class="radar"></span><span><b>${escapeHtml(f.symbol)}</b> ${f.side === 'buy' ? 'bought' : 'sold'} · ${fmt(f.sol)} SOL</span>`));
+    if (configs && Array.isArray(snapshot.market) && !chainPools.length) {
+      const known = new Map<string, { fee: number; share: number }>([
+        ...Object.entries(configs.configs).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 80 }]),
+        ...Object.entries(configs.legacyConfigs || {}).map(([fee, address]): [string, { fee: number; share: number }] => [address, { fee: Number(fee), share: 30 }]),
+      ]);
+      chainPools = snapshot.market.filter((pool) => {
+        const expected = known.get(pool.config);
         return expected?.fee === pool.fee && expected.share === pool.creatorFeeShare && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool.mint) && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(pool.pool) && typeof pool.migrated === 'boolean' && Number.isFinite(pool.progress);
       });
-      (document.getElementById('launch-count') as HTMLElement).textContent = `${marketPools.length} token${marketPools.length === 1 ? '' : 's'}`;
-      (document.getElementById('market-source') as HTMLElement).textContent = `Indexed ${new Date(snapshot.indexedAt).toLocaleString()}`;
-      renderMarket();
+      if (chainPools.length) marketState = 'ready';
     }
-    if (selectedPool) renderHistory();
-  } catch { /* An unavailable snapshot must not block the live chain market. */ }
+    render();
+  } catch { /* The live chain read can still fill the market. */ }
 }
+
+async function pollSlot() {
+  if (document.hidden) return;
+  try {
+    const response = await fetch(rpcUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSlot', params: [{ commitment: 'confirmed' }] }), signal: AbortSignal.timeout(6000) });
+    const result = await response.json() as { result?: number };
+    if (typeof result.result === 'number') $('slot').textContent = result.result.toLocaleString('en-US');
+  } catch { $('slot').textContent = 'offline'; }
+}
+
+// ---------- Launch on devnet ----------
 
 async function readMetadata(url: string, name: string, symbol: string, description: string) {
   const parsed = new URL(url);
@@ -292,22 +502,18 @@ async function readMetadata(url: string, name: string, symbol: string, descripti
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Metadata URL returned ${response.status}.`);
   const metadata = await response.json() as Record<string, unknown>;
-  if (metadata.name !== name || metadata.symbol !== symbol || metadata.description !== description) {
-    throw new Error('Metadata name, ticker, or description does not match the launch form.');
-  }
-  if (typeof metadata.image !== 'string' || !metadata.image.startsWith('https://')) {
-    throw new Error('Metadata must include a public HTTPS image URL.');
-  }
+  if (metadata.name !== name || metadata.symbol !== symbol || metadata.description !== description) throw new Error('Metadata name, ticker or description does not match the form.');
+  if (typeof metadata.image !== 'string' || !metadata.image.startsWith('https://')) throw new Error('Metadata must include a public HTTPS image URL.');
 }
 
 async function hostMetadata(provider: { signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> }, wallet: { publicKey: { toString(): string } }, name: string, symbol: string, description: string) {
-  if (!provider.signMessage) throw new Error('This wallet cannot sign the metadata hosting message. Use a wallet with signMessage or provide your own hosted metadata URL.');
-  const file = (document.getElementById('token-image') as HTMLInputElement).files?.[0];
-  if (!file || file.size > 2_000_000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Choose a PNG, JPEG, or WebP token image under 2 MB.');
+  if (!provider.signMessage) throw new Error('This wallet cannot sign messages. Use one that can, or paste your own hosted metadata URL.');
+  const file = $<HTMLInputElement>('token-image').files?.[0];
+  if (!file || file.size > 2_000_000 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Choose a PNG, JPEG or WebP picture under 2 MB.');
   const hash = async (value: ArrayBuffer | string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', typeof value === 'string' ? new TextEncoder().encode(value) : value))).map((byte) => byte.toString(16).padStart(2, '0')).join('');
   const imageHash = await hash(await file.arrayBuffer());
-  const website = (document.getElementById('token-website') as HTMLInputElement).value.trim();
-  const twitter = (document.getElementById('token-x') as HTMLInputElement).value.trim();
+  const website = $<HTMLInputElement>('token-website').value.trim();
+  const twitter = $<HTMLInputElement>('token-x').value.trim();
   const details = { name, symbol, description, website, twitter, imageHash };
   const timestamp = Date.now();
   const message = `Noxmint devnet metadata\n${timestamp}\n${await hash(JSON.stringify(details))}`;
@@ -318,68 +524,87 @@ async function hostMetadata(provider: { signMessage?: (message: Uint8Array, disp
   for (const [key, value] of Object.entries({ name, symbol, description, website, twitter, timestamp: String(timestamp), wallet: wallet.publicKey.toString(), signature: btoa(String.fromCharCode(...signature)) })) form.set(key, value);
   form.set('image', file);
   const response = await fetch('/api/metadata', { method: 'POST', body: form });
-  const result = await response.json() as { uri?: string; error?: string };
+  const result = await response.json().catch(() => ({})) as { uri?: string; error?: string };
   if (!response.ok || !result.uri) throw new Error(result.error || `Metadata hosting failed (${response.status}).`);
-  (document.getElementById('metadata-uri') as HTMLInputElement).value = result.uri;
+  $<HTMLInputElement>('metadata-uri').value = result.uri;
   return result.uri;
 }
 
-button.addEventListener('click', async () => {
+$('deploy-button').addEventListener('click', async () => {
   if (!configs) return;
-  const name = (document.getElementById('token-name') as HTMLInputElement).value.trim();
-  const symbol = (document.getElementById('token-symbol') as HTMLInputElement).value.trim().toUpperCase();
-  const description = (document.getElementById('token-description') as HTMLTextAreaElement).value.trim();
-  let metadataUri = (document.getElementById('metadata-uri') as HTMLInputElement).value.trim();
+  const status = $('deploy-status');
+  const button = $<HTMLButtonElement>('deploy-button');
+  const name = $<HTMLInputElement>('token-name').value.trim();
+  const symbol = $<HTMLInputElement>('token-symbol').value.trim().toUpperCase();
+  const description = $<HTMLTextAreaElement>('token-description').value.trim();
+  let metadataUri = $<HTMLInputElement>('metadata-uri').value.trim();
   const feeValue = Number((document.querySelector('input[name="fee"]:checked') as HTMLInputElement)?.value);
-  if (!name || !/^[A-Z0-9]{1,10}$/.test(symbol) || !description || ![2, 3, 4].includes(feeValue)) {
-    status.textContent = 'Complete the launch form with a valid name, ticker, description, and fee.';
-    return;
-  }
-  const browserWindow = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
-  const provider = (browserWindow.phantom?.solana || browserWindow.solana) as { publicKey?: unknown; connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
-  if (!provider?.connect || !provider.signTransaction) {
-    status.textContent = 'A compatible Solana wallet extension is required to sign this devnet launch.';
-    return;
-  }
+  if (!name || !/^[A-Z0-9]{1,10}$/.test(symbol) || !description || ![2, 3, 4].includes(feeValue)) { status.textContent = 'Fill in a name, ticker, description and fee first.'; return; }
+  const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
+  const provider = (w.phantom?.solana || w.solana) as { connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
+  if (!provider?.connect || !provider.signTransaction) { status.textContent = 'You need a Solana wallet extension set to devnet.'; return; }
   button.disabled = true;
   try {
     const wallet = await provider.connect() as { publicKey: import('@solana/web3.js').PublicKey };
-    if (!metadataUri) {
-      status.textContent = 'Review the metadata hosting message in your wallet…';
-      metadataUri = await hostMetadata(provider, wallet, name, symbol, description);
-    }
-    status.textContent = 'Checking the public metadata JSON…';
+    if (!metadataUri) { status.textContent = 'Approve the metadata message in your wallet…'; metadataUri = await hostMetadata(provider, wallet, name, symbol, description); }
+    status.textContent = 'Checking the hosted metadata…';
     await readMetadata(metadataUri, name, symbol, description);
     const fee = feeValue as Fee;
-    const configAddress = configs.configs[String(fee)];
-    status.textContent = 'Loading and verifying the on-chain config…';
+    status.textContent = 'Verifying the on-chain config…';
     const { launchOnDevnet } = await import('./chain');
     const signedWallet = { publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof launchOnDevnet>[0];
-    status.textContent = 'Preparing the transaction. Your wallet will ask you to review its signature.';
-    const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress }, rpcUrl);
-    status.textContent = `Token created and pool verified on devnet. Mint: ${result.mint}. Pool: ${result.pool}. Transaction: ${result.signature}.`;
+    status.textContent = 'Your wallet will show the launch transaction.';
+    const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress: configs.configs[String(fee)] }, rpcUrl);
+    status.textContent = `Launched on devnet. Mint ${result.mint}`;
+    toast(`<span class="radar"></span><span><b>$${escapeHtml(symbol)}</b> is live on devnet</span>`, 8000);
     await loadMarket(configs);
+    location.hash = `#/token/${encodeURIComponent(result.mint)}`;
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'Devnet launch failed.';
   } finally { button.disabled = false; }
 });
 
-document.getElementById('privacy-read-button')?.addEventListener('click', async () => {
-  const button = document.getElementById('privacy-read-button') as HTMLButtonElement;
-  const status = document.getElementById('privacy-status') as HTMLElement;
-  const provider = ((window as Window & { solana?: unknown; phantom?: { solana?: unknown } }).phantom?.solana || (window as Window & { solana?: unknown }).solana) as { publicKey?: import('@solana/web3.js').PublicKey; connect?: () => Promise<{ publicKey: import('@solana/web3.js').PublicKey }>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
-  if (!provider?.connect || !provider.signMessage) { status.textContent = 'A wallet with message signing is required to read a private balance.'; return; }
+// ---------- Private balance ----------
+
+$('privacy-read-button').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('privacy-read-button');
+  const status = $('privacy-status');
+  const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
+  const provider = (w.phantom?.solana || w.solana) as { connect?: () => Promise<{ publicKey: import('@solana/web3.js').PublicKey }>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
+  if (!provider?.connect || !provider.signMessage) { status.textContent = 'You need a wallet that can sign messages.'; return; }
   button.disabled = true;
   try {
     const connected = await provider.connect();
     status.textContent = 'Approve the viewing-key message in your wallet…';
     const { readPrivateBalance } = await import('./privacy');
     const result = await readPrivateBalance({ publicKey: connected.publicKey, signMessage: provider.signMessage.bind(provider) }, rpcUrl);
-    (document.getElementById('private-balance') as HTMLElement).textContent = result.registered ? `${(Number(result.lamports) / 1e9).toLocaleString(undefined, { maximumFractionDigits: 9 })} SOL` : 'Not registered';
-    status.textContent = result.registered ? 'Encrypted devnet balance decrypted in this browser. Refresh by signing again.' : 'This wallet has no Privacy Rings registration on devnet.';
+    $('private-balance').innerHTML = result.registered ? `${(Number(result.lamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })}<span class="unit">SOL</span>` : 'Not registered';
+    status.textContent = result.registered ? 'Decrypted in this browser only. Sign again to refresh.' : 'This wallet has no Privacy Rings registration on devnet yet.';
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'Private balance could not be read.';
   } finally { button.disabled = false; }
 });
 
+// ---------- Boot ----------
+
+document.querySelectorAll<HTMLCanvasElement>('canvas[data-hero]').forEach((canvas) => mountHero(canvas, canvas.dataset.hero === 'quiet'));
+requestAnimationFrame(() => $('home-hero').classList.add('hero-ready'));
+const header = $('site-header');
+addEventListener('scroll', () => header.classList.toggle('scrolled', scrollY > 8), { passive: true });
+$('market-search').addEventListener('input', renderDiscover);
+$('market-sort').addEventListener('change', renderDiscover);
+document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) => button.addEventListener('click', () => {
+  marketFilter = button.dataset.filter as typeof marketFilter;
+  document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => { b.classList.toggle('active', b === button); b.setAttribute('aria-pressed', String(b === button)); });
+  renderDiscover();
+}));
+addEventListener('noxmint:wallet', () => { if (currentPage.startsWith('portfolio')) renderPortfolio(); });
+addEventListener('hashchange', route);
+initLaunchForm();
+initWallet(rpcUrl);
+renderRows();
+route();
 void loadConfigs();
+void pollSlot();
+setInterval(pollSlot, 20_000);
+setInterval(() => { samples = sampleLaunches(); void loadIndex(); }, 60_000);

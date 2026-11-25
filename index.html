@@ -3,106 +3,367 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#090909" />
-    <meta name="description" content="Noxmint is a Solana devnet launchpad for verifiable token launches and public curve trading. Private holdings are in development." />
+    <meta name="theme-color" content="#08080a" />
+    <meta name="description" content="Noxmint is a Solana launchpad. Launch a token on a public curve with rules anyone can check, then hold it unseen. Devnet build." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Noxmint — Launch openly. Hold unseen." />
-    <meta property="og:description" content="Launch tokens with rules anyone can verify. Trade on a public curve. Private holdings are in development." />
+    <meta property="og:title" content="Noxmint · Launch openly. Hold unseen." />
+    <meta property="og:description" content="Launch a Solana token on a public curve with rules anyone can check. Private holdings are in development. Devnet build." />
     <meta name="twitter:card" content="summary" />
-    <title>Noxmint — Launch openly. Hold unseen.</title>
+    <title>Noxmint · Launch openly. Hold unseen.</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/OverusedGrotesk-VF.ttf" as="font" type="font/ttf" crossorigin />
-    <link rel="stylesheet" href="./styles.css" />
-    <link rel="stylesheet" href="./unslop.css" />
-    <link rel="stylesheet" href="./motion.css" />
-    <link rel="stylesheet" href="./type.css" />
-    <link rel="stylesheet" href="./market.css" />
-    <link rel="stylesheet" href="./experience.css" />
+    <link rel="stylesheet" href="./site.css" />
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <div class="app-shell">
-      <header class="site-header">
-        <a class="brand" href="#home" aria-label="Noxmint home"><span class="brand-mark" aria-hidden="true"><span></span></span><span>NOXMINT</span></a>
-        <nav class="main-nav" aria-label="Main navigation">
-          <a href="#discover" data-nav="discover">Discover</a>
-          <a href="#launch" data-nav="launch">Launch</a>
-          <a href="#wallet" data-nav="wallet">Wallet</a>
-          <a href="#protocol" data-nav="protocol">Protocol</a>
-        </nav>
-        <div class="header-actions"><span class="network-chip"><span class="network-dot"></span>Solana devnet</span><button type="button" class="button button-outline button-small" id="connect-button">Connect wallet</button></div>
-      </header>
+    <header class="site-header" id="site-header">
+      <a class="brand" href="#/" aria-label="Noxmint home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.25" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><path d="M12 1.75A10.25 10.25 0 0 1 12 22.25 6.5 10.25 0 0 0 12 1.75Z" fill="currentColor"/></svg>
+        <span>Noxmint</span>
+      </a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="#/" data-nav="home">Home</a>
+        <a href="#/discover" data-nav="discover">Discover</a>
+        <a href="#/launch" data-nav="launch">Launch</a>
+        <a href="#/portfolio" data-nav="portfolio">Portfolio</a>
+        <a href="#/how" data-nav="how">How it works</a>
+      </nav>
+      <div class="header-actions">
+        <span class="chain-chip" title="Latest confirmed devnet slot"><span class="radar" aria-hidden="true"></span>Devnet <strong class="mono num" id="slot">…</strong></span>
+        <button type="button" class="button button-primary button-small" id="connect-button">Connect wallet</button>
+      </div>
+    </header>
 
-      <main>
-        <section class="hero page-section" id="home">
-          <div class="hero-copy">
-            <p class="eyebrow"><span class="eyebrow-rule"></span> Build the next market</p>
-            <h1>Launch openly.<br /><em>Hold unseen.</em></h1>
-            <p class="hero-description">Give an idea a name, a token, and a market on Solana. Set the trading fee and launch on a public curve. Private holding is in development.</p>
-            <div class="hero-actions"><a class="button button-primary" href="#launch">Launch a token <span aria-hidden="true">↗</span></a><a class="button button-quiet" href="#discover">Explore tokens <span aria-hidden="true">↗</span></a></div>
-            <p class="hero-availability">Live on Solana devnet · No mainnet transactions</p>
+    <main id="main">
+      <!-- HOME -->
+      <div class="page" data-page="home">
+        <section class="hero" id="home-hero">
+          <canvas class="hero-canvas" data-hero="full" aria-hidden="true"></canvas>
+          <div class="hero-inner">
+            <span class="status-pill"><span class="radar" aria-hidden="true"></span><span id="hero-status">Live on Solana devnet</span></span>
+            <h1 class="display">Launch openly.<br /><span class="serif veil-word">Hold unseen.</span></h1>
+            <p class="lede">Put a token on a public curve with rules anyone can check. When it is yours, keep the balance encrypted.</p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#/launch">Launch a token <span class="arrow" aria-hidden="true">↗</span></a>
+              <a class="button button-quiet" href="#/discover">Explore launches</a>
+            </div>
+            <div class="hero-numbers" aria-live="polite">
+              <div><strong data-count="launches">0</strong><span>verified launches</span></div>
+              <div><strong data-count="volume">0</strong><span>SOL traded on curves</span></div>
+              <div><strong data-count="graduated">0</strong><span>graduated to DAMM v2</span></div>
+            </div>
           </div>
-          <div class="hero-proof" aria-label="Create a token on Noxmint">
-            <div class="proof-top"><span>NOXMINT / CREATE</span><span>DEVNET 01</span></div>
-            <div class="proof-art" aria-hidden="true"><canvas id="signal-canvas"></canvas><div class="hero-mark-scene"><span class="hero-mark">N</span><span>YOUR NEXT IDEA<br />STARTS HERE</span></div></div>
-            <div class="hero-card-copy"><span>From idea to market</span><strong>Make something people can trade.</strong><p>Create the token, choose the fee, and open its curve. The rest is up to your community.</p><a href="#launch">Start your launch <span aria-hidden="true">↗</span></a></div>
+          <span class="scroll-cue" aria-hidden="true">Scroll</span>
+        </section>
+
+        <section class="live-strip" aria-label="Recent activity">
+          <div class="wrap live-strip-inner">
+            <span class="live-strip-label"><span class="radar" aria-hidden="true"></span>Activity</span>
+            <div class="live-track" id="live-track"></div>
           </div>
         </section>
 
-        <section class="status-strip" aria-label="Network status"><div><span class="status-pulse"></span><strong>Solana devnet</strong></div><p>The first token is live. Explore it or start your own launch.</p><a href="#discover">Explore tokens ↗</a></section>
-
-        <section class="discover page-section" id="discover">
-          <div class="section-heading"><div><p class="eyebrow">Discover</p><h2>Explore <em>launches.</em></h2></div><p>Browse verified tokens. Open a launch to see activity, trade, and check its rules.</p></div>
-          <div class="market-window">
-            <div class="market-toolbar"><div class="market-title"><span class="market-dot"></span><strong>Launches</strong><span id="launch-count">0 tokens</span><span id="market-source" aria-live="polite">Reading devnet</span></div><div class="market-controls"><label class="search-wrap"><span class="sr-only">Search launches</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input id="market-search" type="search" placeholder="Search by name or mint" /></label><select id="market-sort" aria-label="Sort launches"><option value="mint">Mint address</option><option value="graduation">Graduation progress</option></select></div></div>
-            <div class="market-filters" role="group" aria-label="Filter launches"><button type="button" class="active" data-market-filter="all" aria-pressed="true">All launches</button><button type="button" data-market-filter="live" aria-pressed="false">On the curve</button><button type="button" data-market-filter="graduated" aria-pressed="false">Graduated</button></div>
-            <div id="market-list" class="market-list"><div class="empty-state" id="market-empty"><div class="empty-graphic" aria-hidden="true"><div></div><div></div><div></div><strong>No verified devnet launches</strong><p>Verified pools will appear here when the market is available.</p><a href="#launch">Prepare a launch</a></div></div>
+        <section class="section wrap">
+          <div class="section-head">
+            <div><span class="kicker">01 · Market</span><h2 class="h2xl">Every launch, <span class="serif">in the open.</span></h2></div>
+            <a class="section-link" href="#/discover">Open the market <span class="arrow">↗</span></a>
           </div>
-          <form class="trade-panel" id="trade-panel" hidden>
-            <div class="trade-panel-head"><div class="trade-identity"><span class="token-avatar" id="trade-avatar" aria-hidden="true">N</span><div><span class="trade-kicker">Verified on Solana devnet</span><h3 id="trade-title">Select a launch</h3><p id="trade-pool">Verified curve pool</p></div></div><div class="trade-head-actions"><span class="stage-badge" id="trade-stage">On the curve</span><a id="trade-explorer" href="#discover" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a></div></div>
-            <div class="trade-layout"><div class="trade-main"><div class="trade-stats"><div><span>Curve status</span><strong id="trade-stat-stage">—</strong></div><div><span>Indexed volume</span><strong id="trade-stat-volume">—</strong></div><div><span>Trades</span><strong id="trade-stat-swaps">—</strong></div></div><div class="trade-history"><div class="trade-history-head"><div><strong>Recent trades</strong><span>Public transactions on devnet</span></div><small id="trade-history-status">Loading indexed trades…</small></div><div id="trade-history-list" class="trade-history-list"></div></div><details class="trade-details"><summary>View on-chain launch rules <span>Supply, fees, creator and pool ↗</span></summary><div class="trade-proof"><div><span>Mint</span><strong id="proof-mint">—</strong></div><div><span>Creator</span><strong id="proof-creator">—</strong></div><div><span>Curve config</span><strong id="proof-config">—</strong></div><div><span>Trading fee</span><strong id="proof-fee">—</strong></div><div><span>Supply and liquidity</span><strong>1B fixed · 100% permanently locked</strong></div><div><span>Graduation</span><strong id="proof-progress">—</strong></div></div></details></div><aside class="trade-ticket"><div id="trade-graduated" hidden><span class="ticket-eyebrow">Curve complete</span><strong>Trading moved beyond the launch curve.</strong><p>This token graduated to Meteora DAMM v2. Curve swaps are closed here; inspect the token and migrated market on Solscan.</p><a id="graduated-explorer" href="#discover" target="_blank" rel="noopener noreferrer">Inspect on Solscan ↗</a></div><div id="trade-workflow"><div class="ticket-top"><span>Trade this launch</span><span>DEVNET</span></div><div class="trade-controls"><label>Action<select id="trade-side"><option value="buy">Buy with SOL</option><option value="sell">Sell token</option></select></label><label>Amount<input id="trade-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.1" /></label><label>Max slippage<select id="trade-slippage"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="300">3%</option><option value="500">5%</option></select></label></div><div class="trade-quote" id="trade-quote" hidden><span>Estimated output</span><strong id="trade-output">—</strong><span>Minimum received</span><strong id="trade-minimum">—</strong></div><div class="trade-actions"><button class="button button-outline" id="trade-quote-button" type="button">Get live quote</button><button class="button button-primary" id="trade-submit-button" type="button" disabled>Review swap in wallet</button></div><p id="trade-status" role="status">Trades are public on Solana devnet. Get a live quote before signing.</p></div></aside></div>
-          </form>
+          <div class="sample-banner" data-sample-banner hidden></div>
+          <div class="card-grid" id="home-grid"></div>
         </section>
 
-        <section class="launch page-section" id="launch">
-          <div class="section-heading"><div><p class="eyebrow">Create</p><h2>Launch your <em>token.</em></h2></div><p>Give it a name, tell people what it is, and choose the trading fee. You can preview everything before your wallet signs.</p></div>
+        <section class="section wrap">
+          <div class="section-head">
+            <div><span class="kicker">02 · The path</span><h2 class="h2xl">From new moon <span class="serif">to full.</span></h2></div>
+            <a class="section-link" href="#/how">How it works <span class="arrow">↗</span></a>
+          </div>
+          <div class="rows" id="home-rows"></div>
+        </section>
+      </div>
+
+      <!-- DISCOVER -->
+      <div class="page" data-page="discover" hidden>
+        <section class="page-hero">
+          <canvas class="hero-canvas" data-hero="quiet" aria-hidden="true"></canvas>
+          <div class="wrap page-hero-inner">
+            <div>
+              <h1 class="page-title">Find a launch.<br /><span class="serif">Read its rules.</span></h1>
+              <p class="page-sub">Every token here is on a public curve. Open one to see its trades, its fee split and how close it is to graduating.</p>
+            </div>
+            <div class="page-aside">
+              <div class="page-numbers">
+                <div><strong id="disc-live">0</strong><span>on the curve</span></div>
+                <div><strong id="disc-grad">0</strong><span>graduated</span></div>
+                <div><strong id="disc-new">0</strong><span>new in the last 6h</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="wrap" style="padding-top: 32px">
+          <div class="sample-banner" data-sample-banner hidden></div>
+          <div class="toolbar">
+            <div class="toolbar-row">
+              <label class="search"><span class="sr-only">Search launches</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input id="market-search" type="search" placeholder="Name, ticker or mint" autocomplete="off" /></label>
+              <select class="select" id="market-sort" aria-label="Sort launches">
+                <option value="newest">Newest</option>
+                <option value="raised">Most raised</option>
+                <option value="progress">Closest to graduation</option>
+                <option value="trades">Most trades</option>
+              </select>
+            </div>
+            <div class="toolbar-row">
+              <div class="pills" role="group" aria-label="Filter by stage">
+                <button type="button" class="active" data-filter="all" aria-pressed="true">All <span data-filter-count="all">0</span></button>
+                <button type="button" data-filter="new" aria-pressed="false">New <span data-filter-count="new">0</span></button>
+                <button type="button" data-filter="live" aria-pressed="false">On the curve <span data-filter-count="live">0</span></button>
+                <button type="button" data-filter="graduated" aria-pressed="false">Graduated <span data-filter-count="graduated">0</span></button>
+              </div>
+              <span class="total" id="market-source" aria-live="polite">Reading devnet</span>
+            </div>
+          </div>
+          <div class="card-grid" id="market-grid"></div>
+          <div class="empty" id="market-empty" hidden><strong>No launches match</strong><span>Try a name, ticker or mint address.</span><a href="#/launch">Or launch your own ↗</a></div>
+        </section>
+      </div>
+
+      <!-- TOKEN -->
+      <div class="page" data-page="token" hidden>
+        <section class="wrap">
+          <div class="token-head">
+            <div id="token-art"></div>
+            <div>
+              <h1 class="token-name" id="trade-title">Token</h1>
+              <div class="token-meta" id="token-meta"></div>
+              <p class="token-desc" id="token-desc"></p>
+            </div>
+            <div class="token-links" id="token-links"></div>
+          </div>
+          <div class="sample-banner" id="token-sample" hidden></div>
+          <div class="stat-strip">
+            <div><span>Raised on curve</span><strong id="stat-raised">—</strong></div>
+            <div><span>Volume</span><strong id="trade-stat-volume">—</strong></div>
+            <div><span>Trades</span><strong id="trade-stat-swaps">—</strong></div>
+            <div><span>Stage</span><strong id="trade-stat-stage">—</strong></div>
+          </div>
+          <div class="token-layout">
+            <div>
+              <div class="panel">
+                <div class="panel-head"><strong>Price along the curve</strong><small id="chart-caption">0 → 10 SOL</small></div>
+                <div class="panel-body"><svg class="curve-chart" id="curve-chart" viewBox="0 0 640 260" role="img" aria-label="Bonding curve progress"></svg><p class="chart-note" id="chart-note"></p></div>
+              </div>
+              <div class="tabs" role="tablist">
+                <button type="button" role="tab" class="active" data-tab="trades" aria-selected="true">Trades <span id="tab-trades-count">0</span></button>
+                <button type="button" role="tab" data-tab="rules" aria-selected="false">Launch rules</button>
+              </div>
+              <div data-tab-panel="trades">
+                <table class="trade-table"><thead><tr><th>Side</th><th>Tokens</th><th>SOL</th><th>When</th><th>Tx</th></tr></thead><tbody id="trade-history-list"></tbody></table>
+                <p class="status-line" id="trade-history-status"></p>
+              </div>
+              <div data-tab-panel="rules" hidden>
+                <div class="rules" style="padding-top: 8px">
+                  <div><span>Mint</span><strong id="proof-mint">—</strong></div>
+                  <div><span>Creator</span><strong id="proof-creator">—</strong></div>
+                  <div><span>Curve config</span><strong id="proof-config">—</strong></div>
+                  <div><span>Trading fee</span><strong class="plain" id="proof-fee">—</strong></div>
+                  <div><span>Supply</span><strong class="plain">1,000,000,000 fixed · mint authority revoked</strong></div>
+                  <div><span>Graduation</span><strong class="plain" id="proof-progress">—</strong></div>
+                  <div><span>After graduation</span><strong class="plain">Liquidity moves to Meteora DAMM v2, 100% permanently locked</strong></div>
+                </div>
+              </div>
+            </div>
+            <div class="side-col">
+              <form class="panel ticket" id="trade-panel" novalidate>
+                <div class="panel-head"><strong>Trade</strong><span id="trade-stage"></span></div>
+                <div class="panel-body">
+                  <div id="trade-graduated" hidden class="notice"><strong>This curve is complete.</strong>The token graduated to Meteora DAMM v2, so curve trading is closed here. <a id="graduated-explorer" href="#/discover" target="_blank" rel="noopener noreferrer">See the token on Solscan ↗</a></div>
+                  <div id="trade-sample" hidden class="notice"><strong>Sample launch.</strong>This token is made up to show how the market looks. It can't be traded. <a href="#/discover">Find a real launch ↗</a></div>
+                  <div id="trade-workflow">
+                    <div class="segmented" role="radiogroup" aria-label="Trade side">
+                      <label><input type="radio" name="trade-side" value="buy" checked /><span>Buy</span></label>
+                      <label><input type="radio" name="trade-side" value="sell" /><span>Sell</span></label>
+                    </div>
+                    <label class="field">Amount<div class="amount-wrap"><input id="trade-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.1" /><span id="trade-unit">SOL</span></div></label>
+                    <label class="field">Max slippage<select id="trade-slippage" class="select" style="width: 100%"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="300">3%</option><option value="500">5%</option></select></label>
+                    <div class="quote" id="trade-quote" hidden><span>You receive about</span><strong id="trade-output">—</strong><span>At least</span><strong id="trade-minimum">—</strong></div>
+                    <div class="ticket-actions">
+                      <button class="button button-quiet" id="trade-quote-button" type="button">Get live quote</button>
+                      <button class="button button-primary" id="trade-submit-button" type="button" disabled>Review in wallet</button>
+                    </div>
+                  </div>
+                  <p class="status-line" id="trade-status" role="status"></p>
+                </div>
+              </form>
+              <div class="panel">
+                <div class="panel-head"><strong>Timeline</strong></div>
+                <div class="panel-body"><div class="timeline" id="timeline"></div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- LAUNCH -->
+      <div class="page" data-page="launch" hidden>
+        <section class="page-hero">
+          <canvas class="hero-canvas" data-hero="quiet" aria-hidden="true"></canvas>
+          <div class="wrap page-hero-inner">
+            <div>
+              <h1 class="page-title">Mint it tonight.<br /><span class="serif">Trade it by morning.</span></h1>
+              <p class="page-sub">Name it, give it a picture and pick a fee. You see the token before your wallet signs anything.</p>
+            </div>
+            <div class="page-aside">
+              <div class="page-numbers">
+                <div><strong>1B</strong><span>fixed supply</span></div>
+                <div><strong>10 SOL</strong><span>to graduate</span></div>
+                <div><strong>80%</strong><span>of fees to you</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="wrap">
           <div class="launch-layout">
-            <form id="launch-form" class="launch-form" novalidate>
-              <div class="form-top"><span>Make it yours</span><span>01 / TOKEN</span></div>
-              <div class="field-grid"><label>Token name <span class="required">*</span><input id="token-name" name="name" type="text" maxlength="32" placeholder="e.g. Night Signal" autocomplete="off" required /><small>Up to 32 UTF-8 bytes</small></label><label>Ticker <span class="required">*</span><div class="ticker-field"><span>$</span><input id="token-symbol" name="symbol" type="text" maxlength="10" placeholder="SIGNAL" autocomplete="off" required /></div><small>1–10 letters or numbers</small></label></div>
-              <label>Description <span class="required">*</span><textarea id="token-description" name="description" maxlength="500" rows="3" placeholder="What is this token about?" required></textarea><small>Public token metadata. Keep it short and clear.</small></label>
-              <label class="image-field">Token image <span class="required">*</span><input id="token-image" name="image" type="file" accept="image/png,image/jpeg,image/webp" required /><small>PNG, JPEG, or WebP · 2 MB max. Noxmint hosts this with your token metadata.</small></label>
-              <div class="field-grid"><label>Website <span class="optional">Optional</span><input id="token-website" name="website" type="url" placeholder="https://yourproject.xyz" /></label><label>X link <span class="optional">Optional</span><input id="token-x" name="twitter" type="url" placeholder="https://x.com/yourproject" /></label></div>
-              <fieldset class="fee-fieldset"><legend>Choose a trading fee <span class="required">*</span></legend><p>This is charged on curve trades. After Meteora’s protocol portion, the creator gets 80% and Noxmint gets 20%.</p><div class="fee-options"><label><input type="radio" name="fee" value="2" /><span>2%</span></label><label><input type="radio" name="fee" value="3" checked /><span>3%</span></label><label><input type="radio" name="fee" value="4" /><span>4%</span></label></div></fieldset>
-              <div class="form-foot"><p id="form-error" class="form-error" role="alert" hidden></p><button class="button button-primary" type="submit">Preview your launch <span aria-hidden="true">↗</span></button><small>No transaction happens when you preview.</small></div>
+            <form id="launch-form" novalidate>
+              <div class="form-section">
+                <h3><span>01</span>The token</h3>
+                <div class="field-grid">
+                  <label class="field">Name<input id="token-name" name="name" type="text" maxlength="32" placeholder="Night Signal" autocomplete="off" required /><small>Up to 32 bytes</small></label>
+                  <label class="field">Ticker<div class="ticker-field"><span>$</span><input id="token-symbol" name="symbol" type="text" maxlength="10" placeholder="SIGNAL" autocomplete="off" required /></div><small>1–10 letters or numbers</small></label>
+                </div>
+                <label class="field">Description<textarea id="token-description" name="description" maxlength="500" rows="3" placeholder="What is it, and who is it for?" required></textarea><small>Stored in public token metadata</small></label>
+                <label class="field">Picture
+                  <span class="dropzone"><span class="thumb" id="drop-thumb"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 20h16"/></svg></span><span><b style="font-weight: 550; color: var(--text)">Choose an image</b><br /><small>PNG, JPEG or WebP, up to 2 MB</small></span><input id="token-image" name="image" type="file" accept="image/png,image/jpeg,image/webp" required /></span>
+                </label>
+              </div>
+              <div class="form-section">
+                <h3><span>02</span>Links <span>optional</span></h3>
+                <div class="field-grid">
+                  <label class="field">Website<input id="token-website" name="website" type="url" placeholder="https://yourproject.xyz" /></label>
+                  <label class="field">X<input id="token-x" name="twitter" type="url" placeholder="https://x.com/yourproject" /></label>
+                </div>
+              </div>
+              <div class="form-section">
+                <h3><span>03</span>Trading fee</h3>
+                <p class="form-hint">Charged on every curve trade. After Meteora's protocol cut, 80% goes to you and 20% to Noxmint.</p>
+                <div class="fee-options" role="radiogroup" aria-label="Trading fee">
+                  <label><input type="radio" name="fee" value="2" /><span><b>2%</b><small>Lower cost to trade</small></span></label>
+                  <label><input type="radio" name="fee" value="3" checked /><span><b>3%</b><small>Balanced</small></span></label>
+                  <label><input type="radio" name="fee" value="4" /><span><b>4%</b><small>More to you per trade</small></span></label>
+                </div>
+              </div>
+              <div class="form-foot">
+                <p id="form-error" class="form-error" role="alert" hidden></p>
+                <button class="button button-primary" type="submit">Preview launch <span class="arrow" aria-hidden="true">↗</span></button>
+                <small>Previewing doesn't send anything</small>
+              </div>
+              <details class="panel devnet-step" id="launch-step">
+                <summary>Launch on devnet <span>Wallet step</span></summary>
+                <div>
+                  <p>Your wallet signs twice: a message to host the picture and metadata, then the launch transaction itself.</p>
+                  <details><summary>I already host my metadata JSON</summary><label class="field" style="margin-top: 12px">Metadata URL<input type="url" id="metadata-uri" placeholder="https://yourproject.xyz/token.json" /></label></details>
+                  <button class="button button-primary" id="deploy-button" type="button" disabled>Host metadata and launch <span class="arrow" aria-hidden="true">↗</span></button>
+                  <p id="deploy-status" class="status-line" role="status">Checking devnet launch configs…</p>
+                </div>
+              </details>
             </form>
-            <aside class="receipt" id="receipt" aria-label="Token preview">
-              <div class="receipt-head"><span>LIVE PREVIEW</span><span class="receipt-status">DEVNET</span></div>
-              <div class="preview-art"><span class="receipt-avatar" id="receipt-avatar">N</span><img id="receipt-image" alt="Token image preview" hidden /><span>YOUR TOKEN</span></div>
-              <div class="receipt-token"><div><strong id="receipt-name">Your token</strong><small id="receipt-symbol">$TICKER</small></div></div>
-              <p id="receipt-description" class="receipt-description">Your idea starts here. Add a name and description to see it take shape.</p>
-              <div class="preview-facts"><div><span>Supply</span><strong>1 billion</strong></div><div><span>Trading fee</span><strong id="receipt-fee">3% proposed</strong></div></div>
-              <div class="preview-earn"><span>CREATOR SHARE</span><strong>80% of non-protocol trading fees</strong><p>Noxmint receives 20% of that portion. Meteora’s protocol fee is separate.</p></div>
-              <details class="preview-terms"><summary>See on-chain launch terms</summary><div><span>Mint authority</span><strong>Immutable</strong></div><div><span>Graduation</span><strong>10 SOL threshold</strong></div><div><span>Post-graduation liquidity</span><strong>100% permanently locked; 80% creator / 20% Noxmint positions</strong></div><div><span>Private holdings</span><strong>In development</strong></div></details>
-              <div class="receipt-footer" id="receipt-footer">Your preview updates as you type. Review it before moving to the devnet launch step.</div>
+            <aside class="panel preview" id="receipt" aria-label="Token preview">
+              <div class="card-art" id="preview-art"><img id="receipt-image" alt="" hidden /><div class="card-tags"><span class="badge quiet"><span class="radar" aria-hidden="true"></span>Preview</span></div><span class="badge fee-chip" id="receipt-fee">3% fee</span></div>
+              <div class="preview-body">
+                <div class="card-title"><strong id="receipt-name">Your token</strong><span id="receipt-symbol">$TICKER</span></div>
+                <p id="receipt-description">Add a name and a description to see it take shape.</p>
+                <div class="card-figure"><strong class="num">0 SOL</strong><span>raised of 10</span></div>
+                <div class="progress" style="--p: 0"><i></i></div>
+                <div class="card-stats"><div><span>Supply</span><b>1B</b></div><div><span>Your share</span><b>80%</b></div><div><span>Liquidity</span><b>Locked</b></div></div>
+                <small class="faint" id="receipt-footer">The preview updates as you type</small>
+              </div>
             </aside>
           </div>
-          <details class="devnet-tools" id="launch-step"><summary>Ready to launch on devnet? <span>02 / WALLET ↗</span></summary><div><p>Connect your devnet wallet to host the token image and metadata, then review the launch transaction. Hosting asks for a message signature; creating the token asks for a separate transaction signature.</p><details class="metadata-advanced"><summary>Already have a hosted metadata URL?</summary><label>Hosted metadata JSON URL<input type="url" id="metadata-uri" placeholder="https://yourproject.xyz/token.json" /></label></details><button class="button button-primary" id="deploy-button" type="button" disabled>Host metadata and create on devnet ↗</button><p id="deploy-status" role="status">Checking devnet launch configs…</p></div></details>
         </section>
+      </div>
 
-        <section class="mechanism page-section" id="mechanism"><div class="section-heading"><div><p class="eyebrow">How it works</p><h2>Make it. Trade it.<br /><em>Keep building.</em></h2></div><p>A token starts on a public price curve. After graduation, its liquidity moves to a permanently locked pool. Private holding is the next stage.</p></div><div class="mechanism-grid"><article><span class="step-number">01 / CREATE</span><div class="mechanism-symbol">◈</div><h3>Launch your token</h3><p>Choose a name, ticker, story, and fixed trading fee. Preview the result before signing in your wallet.</p></article><article><span class="step-number">02 / TRADE</span><div class="mechanism-symbol">◐</div><h3>Open the market</h3><p>People can trade on the curve from day one. Every launch shows its stage, activity, and fee terms.</p></article><article><span class="step-number">03 / GRADUATE</span><div class="mechanism-symbol">⌁</div><h3>Keep it moving</h3><p>At the 10 SOL threshold, liquidity moves to Meteora DAMM v2 and remains permanently locked.</p></article></div></section>
+      <!-- PORTFOLIO -->
+      <div class="page" data-page="portfolio" hidden>
+        <section class="page-hero">
+          <canvas class="hero-canvas" data-hero="quiet" aria-hidden="true"></canvas>
+          <div class="wrap page-hero-inner">
+            <div>
+              <h1 class="page-title">What you hold.<br /><span class="serif">What only you see.</span></h1>
+              <p class="page-sub">Your public devnet balance, your encrypted Privacy Rings balance and the tokens you launched. Noxmint never asks for a seed phrase.</p>
+            </div>
+            <div class="page-aside"><button type="button" class="button button-primary" id="wallet-connect-button">Connect wallet</button><small class="faint" id="wallet-status">Not connected</small></div>
+          </div>
+        </section>
+        <section class="wrap">
+          <div class="wallet-grid">
+            <div class="panel wallet-card"><span>Wallet</span><strong class="mono" style="font-size: 20px" id="wallet-address">—</strong><p id="wallet-message">Connect a Solana wallet set to devnet.</p></div>
+            <div class="panel wallet-card"><span>Public balance</span><strong id="wallet-balance">—</strong><p>Devnet SOL, readable by anyone</p></div>
+            <div class="panel wallet-card"><span>Private balance</span><strong id="private-balance"><span class="veil">Encrypted</span></strong><p id="privacy-status">Sign a message to derive viewing keys in this browser. Nothing is stored.</p><button type="button" class="linkish" id="privacy-read-button">Decrypt my balance <span class="arrow">↗</span></button></div>
+          </div>
+          <div class="section" style="padding-top: 80px">
+            <div class="section-head"><div><h2 class="h2xl" style="font-size: clamp(32px, 4vw, 48px)">Your launches.</h2></div></div>
+            <div class="card-grid" id="my-grid"></div>
+            <div class="empty" id="my-empty"><strong>Nothing here yet</strong><span id="my-empty-text">Connect a wallet to see the tokens you launched.</span><a href="#/launch">Launch a token ↗</a></div>
+          </div>
+        </section>
+      </div>
 
-        <section class="wallet page-section" id="wallet"><div class="wallet-panel"><div><p class="eyebrow">WALLET</p><h2>Your keys stay yours.</h2><p>Connect a Solana wallet to inspect its devnet address and balance. Noxmint never asks for a seed phrase or private key.</p><button type="button" class="button button-light" id="wallet-connect-button">Connect wallet</button></div><div class="wallet-card"><div class="wallet-card-top"><span>Connected wallet</span><span class="wallet-status" id="wallet-status">Not connected</span></div><strong class="wallet-address" id="wallet-address">—</strong><div class="wallet-balance"><span>Devnet SOL</span><strong id="wallet-balance">—</strong></div><p id="wallet-message">Wallet detection is local to your browser. Public devnet balance only.</p><div class="private-read"><div><span>Privacy Rings balance</span><strong id="private-balance">—</strong></div><button type="button" id="privacy-read-button">Read private balance ↗</button><p id="privacy-status" role="status">Sign a message to derive your viewing keys in this browser. No key is stored.</p></div></div></div></section>
+      <!-- HOW -->
+      <div class="page" data-page="how" hidden>
+        <section class="page-hero">
+          <canvas class="hero-canvas" data-hero="quiet" aria-hidden="true"></canvas>
+          <div class="wrap page-hero-inner">
+            <div>
+              <h1 class="page-title">Public rules.<br /><span class="serif">Private balances.</span></h1>
+              <p class="page-sub">What happens at each stage, what the chain shows, and what is still being built.</p>
+            </div>
+          </div>
+        </section>
+        <section class="section wrap" style="padding-top: 64px">
+          <div class="section-head"><div><span class="kicker">01 · Stages</span><h2 class="h2xl">Four steps.</h2></div></div>
+          <div class="rows" id="how-rows"></div>
+        </section>
+        <section class="section wrap">
+          <div class="section-head"><div><span class="kicker">02 · Visibility</span><h2 class="h2xl">Who sees what.</h2></div></div>
+          <table class="vis">
+            <thead><tr><th>Action</th><th>Wallet address</th><th>Token and amount</th></tr></thead>
+            <tbody>
+              <tr><td>Launch a token</td><td>Public</td><td>Public</td></tr>
+              <tr><td>Trade on the curve</td><td>Public</td><td>Public</td></tr>
+              <tr><td>Deposit or withdraw</td><td>Public</td><td>Public</td></tr>
+              <tr><td>Hold in Privacy Rings</td><td>Registration public</td><td><span class="veil">Encrypted</span></td></tr>
+              <tr><td>Private transfer</td><td>Public</td><td><span class="veil">Encrypted</span></td></tr>
+            </tbody>
+          </table>
+          <p class="status-line">Hold unseen means the balance is encrypted. It doesn't make every action anonymous. Reading a private balance works on devnet today; deposits, transfers and withdrawals are still being built.</p>
+        </section>
+        <section class="section wrap">
+          <div class="section-head"><div><span class="kicker">03 · Build status</span><h2 class="h2xl">Where it stands.</h2></div></div>
+          <div class="rows" id="status-rows"></div>
+        </section>
+        <section class="section wrap">
+          <div class="section-head"><div><span class="kicker">04 · Questions</span><h2 class="h2xl">Plain answers.</h2></div></div>
+          <div class="faq">
+            <details><summary>Is this live on mainnet?</summary><p>No. Every launch and trade here is on Solana devnet, with test SOL that has no value. Mainnet waits for wallet testing, the private flows and an independent security review.</p></details>
+            <details><summary>Who gets the trading fee?</summary><p>You pick 2%, 3% or 4% at launch and it can't change. Meteora takes its protocol portion first. Of the rest, 80% goes to the creator and 20% to Noxmint. The first test token, NOXTEST, was launched on an older 30/70 config and still shows that split.</p></details>
+            <details><summary>What happens at graduation?</summary><p>When 10 SOL has gone into the curve, the pool migrates to Meteora DAMM v2 and the liquidity is permanently locked. Curve trading on Noxmint closes for that token.</p></details>
+            <details><summary>Does Noxmint hold my funds or keys?</summary><p>No. Your wallet signs every transaction. Noxmint hosts token pictures and metadata, and reads the chain to show the market.</p></details>
+            <details><summary>What does "hold unseen" hide?</summary><p>The amount in your Privacy Rings balance and the amounts you send privately. Wallet addresses, deposits, withdrawals and curve trades stay public.</p></details>
+            <details><summary>Why are some launches marked Sample?</summary><p>While devnet is quiet, the market shows made-up launches so you can see how it works. They are tagged Sample, never link to the chain and can't be traded. They switch off for mainnet.</p></details>
+          </div>
+        </section>
+      </div>
+    </main>
 
-        <section class="protocol page-section" id="protocol"><div class="section-heading"><div><p class="eyebrow">Privacy boundaries</p><h2>Know what the<br /><em>chain reveals.</em></h2></div><p>“Hold unseen” means balances inside the privacy pool are encrypted. It does not mean all activity becomes anonymous.</p></div><div class="visibility-table" role="table" aria-label="Privacy visibility"><div role="row" class="visibility-head"><span role="columnheader">ACTION</span><span role="columnheader">WALLET ADDRESSES</span><span role="columnheader">ASSET AND AMOUNT</span></div><div role="row"><span role="cell">Create a token</span><strong role="cell">Public</strong><strong role="cell">Public</strong></div><div role="row"><span role="cell">Trade on a public pool</span><strong role="cell">Public</strong><strong role="cell">Public</strong></div><div role="row"><span role="cell">Deposit or withdraw</span><strong role="cell">Public</strong><strong role="cell">Public</strong></div><div role="row"><span role="cell">Hold in Privacy Rings</span><strong role="cell">Wallet registration public</strong><strong role="cell" class="hidden-value">Encrypted</strong></div><div role="row"><span role="cell">Private transfer</span><strong role="cell">Public</strong><strong role="cell" class="hidden-value">Encrypted</strong></div></div><p class="protocol-footnote">Private balance viewing is available for registered devnet wallets. Noxmint deposit, transfer, and withdrawal actions are still in development.</p></section>
-
-        <section class="build-status page-section" id="build-status"><div><p class="eyebrow">Build status</p><h2>Real software,<br /><em>clear stages.</em></h2></div><div class="milestones"><div class="milestone done"><span>01</span><div><strong>Product shell and launch draft</strong><p>Responsive interface, form validation, receipt preview, and live market reads.</p></div><span>Built</span></div><div class="milestone active"><span>02</span><div><strong>Meteora devnet integration</strong><p>Operator-signed launch, trades, fee claims, and graduation verified. Browser-wallet testing remains.</p></div><span>In progress</span></div><div class="milestone"><span>03</span><div><strong>Private holding</strong><p>Privacy Rings registration, deposit, balance, transfer, and withdrawal.</p></div><span>Planned</span></div><div class="milestone"><span>04</span><div><strong>Mainnet release</strong><p>Full flow tests, independent security review, monitoring, and deployment.</p></div><span>Gated</span></div></div></section>
-      </main>
-      <footer class="site-footer"><a class="brand" href="#home"><span class="brand-mark" aria-hidden="true"><span></span></span><span>NOXMINT</span></a><p>Launch openly. Hold unseen.</p><span>Solana devnet build · No mainnet transactions</span></footer>
-    </div>
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div>
+          <a class="brand" href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.25" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><path d="M12 1.75A10.25 10.25 0 0 1 12 22.25 6.5 10.25 0 0 0 12 1.75Z" fill="currentColor"/></svg><span>Noxmint</span></a>
+          <p>Launch openly. Hold unseen. Non-custodial: your wallet signs every transaction and Noxmint never holds funds.</p>
+        </div>
+        <div><h4>Product</h4><ul><li><a href="#/discover">Discover</a></li><li><a href="#/launch">Launch</a></li><li><a href="#/portfolio">Portfolio</a></li></ul></div>
+        <div><h4>Protocol</h4><ul><li><a href="#/how">How it works</a></li><li><a href="https://docs.meteora.ag/" target="_blank" rel="noopener noreferrer">Meteora DBC ↗</a></li><li><a href="https://explorer.solana.com/?cluster=devnet" target="_blank" rel="noopener noreferrer">Devnet explorer ↗</a></li></ul></div>
+      </div>
+      <div class="wrap footer-base"><span>Solana devnet build · no mainnet transactions</span><span>noxmint.vercel.app</span></div>
+    </footer>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
   </body>
 </html>
-
-
-
-
-

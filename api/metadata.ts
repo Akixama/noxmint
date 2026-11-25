@@ -7,11 +7,12 @@ const allowedTypes = new Map([['image/png', 'png'], ['image/jpeg', 'jpg'], ['ima
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const digest = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 
-export default async function handler(request: Request): Promise<Response> {
+async function handler(request: Request): Promise<Response> {
   if (request.method !== 'POST') return json({ error: 'POST required.' }, 405);
   if (!process.env.BLOB_READ_WRITE_TOKEN) return json({ error: 'Metadata hosting is not configured.' }, 503);
   const size = Number(request.headers.get('content-length') || 0);
   if (size > maxImageBytes + 20_000) return json({ error: 'Image exceeds 2 MB.' }, 413);
+  if (!(request.headers.get('content-type') || '').includes('multipart/form-data')) return json({ error: 'Send the token as multipart form data.' }, 400);
   try {
     const form = await request.formData();
     const value = (key: string) => String(form.get(key) || '').trim();
@@ -49,3 +50,5 @@ export default async function handler(request: Request): Promise<Response> {
     return json({ error: error instanceof Error ? error.message : 'Metadata upload failed.' }, 500);
   }
 }
+
+export default { fetch: handler };

@@ -7,3 +7,5 @@ audit.json
 .env
 .env.*
 !.env.example
+
+.env*

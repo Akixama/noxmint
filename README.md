@@ -6,7 +6,7 @@ Noxmint is an in-progress Solana launchpad for public launches and, later, priva
 
 New devnet launches use an 80% creator / 20% Noxmint split of the **non-protocol** trading fee. Meteora takes its protocol portion first. Permanently locked LP positions after graduation use the same 80/20 creator/platform allocation. The existing NOXTEST pool was created under the original 30% creator / 70% Noxmint config; its on-chain terms cannot be retroactively changed, and its detail view shows that legacy split. The new 2%, 3%, and 4% configs and legacy addresses are published separately in `public/devnet-configs.json`.
 
-The interface uses a Noxmint-specific design pass based on [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), licensed CC BY 4.0. Its motion direction takes cues from [XBTwave's website advice](https://www.xbtwave.tools/): the first screen explains the launchpad and shows its central action. The monochrome token artwork, scroll entrances, and reactive launch preview make the page active while keeping devnet and pending features explicit. The pointer spotlight adapts [React Bits' Spotlight Card](https://github.com/DavidHDev/react-bits/tree/main/src/content/Components/SpotlightCard); see `THIRD_PARTY_NOTICES.md`. Motion pauses offscreen and respects reduced-motion preferences.
+**Sample data.** While devnet is quiet, Discover also shows seeded sample launches (`src/ui/data.ts`). Each one is tagged Sample, has no explorer links, and cannot be traded; a banner says so. Build with `VITE_SAMPLE_DATA=off` to remove them, which is required for mainnet.
 
 ## Run locally
 

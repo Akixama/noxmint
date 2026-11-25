@@ -2,7 +2,7 @@
 
 ## React Bits Spotlight Card
 
-The pointer spotlight used on Noxmint's receipt, market panel, and draft receipt adapts the interaction pattern from [Spotlight Card](https://github.com/DavidHDev/react-bits/tree/main/src/content/Components/SpotlightCard) by David Haz.
+Earlier builds adapted the pointer spotlight from [Spotlight Card](https://github.com/DavidHDev/react-bits/tree/main/src/content/Components/SpotlightCard) by David Haz.
 
 MIT + Commons Clause License Condition v1.0
 
@@ -26,7 +26,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Unslop
 
-The prior design pass was adapted from [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), CC BY 4.0. Its influence and attribution remain in `unslop.css`.
+The design passes follow [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop), CC BY 4.0. Attribution is kept at the top of `site.css`.
+
+## React Bits CountUp
+
+The figure count-up in `src/ui/kit.ts` is ported from [CountUp](https://github.com/DavidHDev/react-bits/tree/main/src/content/TextAnimations/CountUp) by David Haz, under the same MIT + Commons Clause license reproduced above for Spotlight Card.
 
 ## Typefaces
 

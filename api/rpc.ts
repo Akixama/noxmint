@@ -1,6 +1,6 @@
 const allowed = new Set(['getGenesisHash', 'getAccountInfo', 'getMultipleAccounts', 'getProgramAccounts', 'getBalance', 'getLatestBlockhash', 'getSlot', 'getSignatureStatuses', 'getTransaction', 'getSignaturesForAddress', 'getTokenAccountBalance', 'getTokenAccountsByOwner', 'simulateTransaction', 'sendTransaction', 'getFeeForMessage', 'getMinimumBalanceForRentExemption']);
 
-export default async function handler(request: Request): Promise<Response> {
+async function handler(request: Request): Promise<Response> {
   if (request.method !== 'POST') return Response.json({ error: 'POST required.' }, { status: 405 });
   if (!process.env.HELIUS_DEVNET_RPC_URL) return Response.json({ error: 'Devnet RPC is not configured.' }, { status: 503 });
   if (request.headers.get('origin') && request.headers.get('origin') !== new URL(request.url).origin) return Response.json({ error: 'Origin not allowed.' }, { status: 403 });
@@ -14,3 +14,5 @@ export default async function handler(request: Request): Promise<Response> {
     return new Response(upstream.body, { status: upstream.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   } catch { return Response.json({ error: 'Devnet RPC unavailable.' }, { status: 502 }); }
 }
+
+export default { fetch: handler };

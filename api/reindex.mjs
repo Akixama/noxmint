@@ -5,7 +5,7 @@ import { runIndex } from '../scripts/index-devnet.mjs';
 
 export const maxDuration = 300;
 
-export default async function handler(request) {
+async function handler(request) {
   if (!process.env.CRON_SECRET || request.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return Response.json({ error: 'Unauthorized.' }, { status: 401 });
   const directory = await mkdtemp(join(tmpdir(), 'noxmint-index-'));
   try {
@@ -18,3 +18,5 @@ export default async function handler(request) {
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+export default { fetch: handler };

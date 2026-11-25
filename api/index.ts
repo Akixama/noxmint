@@ -1,6 +1,6 @@
 import { get } from '@vercel/blob';
 
-export default async function handler(request: Request): Promise<Response> {
+async function handler(request: Request): Promise<Response> {
   if (request.method !== 'GET') return Response.json({ error: 'GET required.' }, { status: 405 });
   if (!process.env.BLOB_READ_WRITE_TOKEN) return Response.json({ error: 'Indexer unavailable.' }, { status: 503 });
   try {
@@ -11,3 +11,5 @@ export default async function handler(request: Request): Promise<Response> {
     return Response.json({ error: 'Index temporarily unavailable.' }, { status: 503 });
   }
 }
+
+export default { fetch: handler };
