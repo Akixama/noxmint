@@ -83,6 +83,20 @@ export const curvePrice = (solIn: number) => (VIRTUAL_SOL + solIn) ** 2 / CURVE_
 export const curveMcap = (solIn: number) => curvePrice(solIn) * SUPPLY;
 const tokensBetween = (a: number, b: number) => Math.abs(CURVE_K / (VIRTUAL_SOL + a) - CURVE_K / (VIRTUAL_SOL + b));
 
+/** Estimated tokens out for a SOL buy at the current raise, after the trading fee. A live quote replaces it. */
+export function curveBuy(solIn: number, raised: number, feePct: number) {
+  const net = Math.min(solIn * (1 - feePct / 100), Math.max(0, 10 - raised));
+  const tokens = tokensBetween(raised, raised + net);
+  return { tokens, impact: net > 0 ? (curvePrice(raised + net) / curvePrice(raised) - 1) * 100 : 0 };
+}
+
+/** Estimated SOL out for a token sell at the current raise, after the trading fee. */
+export function curveSell(tokensIn: number, raised: number, feePct: number) {
+  const after = Math.max(0, CURVE_K / (CURVE_K / (VIRTUAL_SOL + raised) + tokensIn) - VIRTUAL_SOL);
+  const sol = (raised - after) * (1 - feePct / 100);
+  return { sol, impact: raised > 0 ? (1 - curvePrice(after) / curvePrice(raised)) * 100 : 0 };
+}
+
 /** A seeded trade path that walks the curve from 0 to raised SOL, newest first. */
 function sampleTrades(random: () => number, n: number, raised: number, start: number, end: number): Trade[] {
   if (!n) return [];

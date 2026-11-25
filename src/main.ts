@@ -2,9 +2,9 @@ import { Buffer } from 'buffer';
 import type { TradeQuote } from './trade';
 import { mountHero } from './ui/hero';
 import { mountDiscoverScene, mountHowScene, mountLaunchScene, mountPortfolioScene } from './ui/scenes';
-import { ago, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonDisc, moonPath, short, tokenHue, toast } from './ui/kit';
-import { SUPPLY, curveMcap, isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
-import type { ChartMode, PriceChart } from './ui/chart';
+import { ago, amount, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonDisc, moonPath, short, tiny, tokenHue, toast, usd } from './ui/kit';
+import { SUPPLY, curveBuy, curveMcap, curveSell, isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
+import type { ChartMode, ChartStyle, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 import { enhanceSelect } from './ui/select';
 
@@ -33,6 +33,9 @@ let quoteRequest = 0;
 const seenSignatures = new Set<string>();
 let currentPage = '';
 let chartMode: ChartMode = 'mcap';
+let chartStyle: ChartStyle = 'candles';
+let chartCur: 'usd' | 'sol' = 'usd';
+let solUsd: number | null = null;
 let chartTf = 0; // 0 picks a timeframe that fits the token's history
 let priceChart: PriceChart | null = null;
 let chartModule: Promise<typeof import('./ui/chart')> | null = null;
@@ -204,6 +207,18 @@ function curveChart(l: Launch) {
 }
 
 const spotMcap = (l: Launch) => curveMcap(l.migrated ? 10 : raisedSol(l));
+const showUsd = () => chartCur === 'usd' && solUsd !== null;
+/** A SOL amount in the viewer's chosen currency. */
+const money = (sol: number) => (showUsd() ? usd(sol * solUsd!) : `${fmt(sol, 2)} SOL`);
+const moneyAlt = (sol: number) => (showUsd() ? `${fmt(sol, 2)} SOL` : solUsd ? usd(sol * solUsd) : '');
+const firstPrice = (l: Launch) => {
+  const first = [...l.trades].filter((t) => t.time && t.tokens > 0).sort((a, b) => a.time! - b.time!)[0];
+  return first ? first.sol / first.tokens : null;
+};
+
+function setSeg(id: string, attr: string, value: string) {
+  document.querySelectorAll<HTMLButtonElement>(`#${id} [data-${attr}]`).forEach((b) => b.classList.toggle('active', b.dataset[attr] === value));
+}
 
 async function renderChart(l: Launch) {
   if (!priceChart) {
@@ -220,25 +235,80 @@ async function renderChart(l: Launch) {
     b.classList.toggle('active', t.sec === tf);
     return b;
   }));
-  document.querySelectorAll<HTMLButtonElement>('#chart-mode [data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === chartMode));
-  const candles = priceChart.set(l.trades, { tf, mode: chartMode, migrated: l.migrated, key: `${l.mint}:${tf}:${chartMode}` });
+  setSeg('chart-mode', 'mode', chartMode);
+  setSeg('chart-style', 'style', chartStyle);
+  setSeg('chart-cur', 'cur', showUsd() ? 'usd' : 'sol');
+  $('chart-cur').hidden = solUsd === null;
+  const candles = priceChart.set(l.trades, { tf, mode: chartMode, style: chartStyle, solUsd: showUsd() ? solUsd : null, migrated: l.migrated, key: l.mint });
 
   const empty = $('chart-empty');
   empty.hidden = candles.length > 0;
   empty.innerHTML = !l.sample && !l.indexed
     ? '<strong>Waiting for the index</strong><span>Candles appear once the devnet index picks this pool up.</span>'
     : '<strong>No trades yet</strong><span>The chart starts with the first buy.</span>';
+  const label = chart.TIMEFRAMES.find((t) => t.sec === tf)?.label || '';
+  const bar = ({ '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '1h': '1 hour', '4h': '4 hours' } as Record<string, string>)[label] || label;
+  $('chart-caption').textContent = `Each bar is ${bar}${showUsd() ? ` · USD at the mainnet SOL price, $${solUsd!.toFixed(2)}. Devnet SOL has no value` : ''}`;
+}
 
-  const now = chartMode === 'mcap' ? spotMcap(l) : spotMcap(l) / SUPPLY;
-  $('chart-label').textContent = `${chartMode === 'mcap' ? 'Market cap' : 'Price'}${l.migrated ? ' at graduation' : ''}`;
-  $('chart-now').innerHTML = `${chartMode === 'mcap' ? chart.formatMcap(now) : chart.formatPrice(now)}<span class="unit">SOL</span>`;
-  const change = $('chart-change');
-  const first = candles[0]?.open;
-  if (first) {
-    const pct = (now / first - 1) * 100;
-    change.className = pct >= 0 ? 'up' : 'down';
-    change.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% since first trade`;
-  } else { change.className = ''; change.textContent = ''; }
+function renderSwapEstimate() {
+  const l = selected;
+  if (!l) return;
+  const side = tradeSide();
+  const raw = $<HTMLInputElement>('trade-amount').value.trim();
+  const value = Number(raw);
+  const raised = raisedSol(l);
+  const slip = Number($<HTMLSelectElement>('trade-slippage').value) / 10_000;
+  $('trade-unit').textContent = side === 'buy' ? 'SOL' : l.symbol;
+  $('trade-receive-unit').textContent = side === 'buy' ? l.symbol : 'SOL';
+  $('trade-fee').textContent = `${l.fee}% · ${l.creatorFeeShare}% to creator`;
+  $('trade-presets').innerHTML = (side === 'buy' ? ['0.1', '0.5', '1', '2'] : ['100K', '1M', '10M']).map((p) => `<button type="button" data-preset="${p}">${p}</button>`).join('');
+  const priceSol = curveMcap(raised) / SUPPLY;
+  const ok = raw !== '' && Number.isFinite(value) && value > 0;
+  const solIn = side === 'buy' ? value : value * priceSol;
+  $('trade-pay-usd').textContent = ok && solUsd ? usd(solIn * solUsd) : solUsd ? '$0' : '';
+  if (!ok || l.migrated) {
+    if (!acceptedQuote) { $('trade-output').textContent = '0'; $('trade-receive-usd').textContent = solUsd ? '$0' : ''; $('trade-minimum').textContent = '—'; $('trade-impact').textContent = '—'; }
+    $('trade-estimate-tag').textContent = '';
+    updateSwapButton();
+    return;
+  }
+  if (!acceptedQuote) {
+    const est = side === 'buy' ? curveBuy(value, raised, l.fee) : curveSell(value, raised, l.fee);
+    const out = side === 'buy' ? (est as { tokens: number }).tokens : (est as { sol: number }).sol;
+    $('trade-output').textContent = amount(out);
+    $('trade-receive-usd').textContent = solUsd ? usd((side === 'buy' ? out * priceSol : out) * solUsd) : '';
+    $('trade-minimum').textContent = `${amount(out * (1 - slip))} ${side === 'buy' ? l.symbol : 'SOL'}`;
+    $('trade-impact').textContent = `${est.impact < 0.01 ? '<0.01' : est.impact.toFixed(2)}%`;
+    $('trade-impact').classList.toggle('warn', est.impact > 5);
+    $('trade-estimate-tag').textContent = l.sample ? 'Curve estimate' : 'Estimate';
+  }
+  updateSwapButton();
+}
+
+function updateSwapButton() {
+  const l = selected;
+  const raw = $<HTMLInputElement>('trade-amount').value.trim();
+  const label = !l ? 'Loading' : l.sample ? "Sample launch · can't trade" : l.migrated ? 'Curve complete' : !configs ? 'Devnet unavailable'
+    : !raw || !(Number(raw) > 0) ? 'Enter an amount' : !acceptedQuote ? 'Getting live quote…' : `${tradeSide() === 'buy' ? 'Buy' : 'Sell'} ${l.symbol}`;
+  tradeButton.textContent = label;
+  tradeButton.disabled = !acceptedQuote || !!l?.sample || !!l?.migrated;
+  quoteButton.hidden = !l || l.sample || l.migrated || !configs;
+}
+
+function renderChecks(l: Launch) {
+  const checks: Array<['pass' | 'info' | 'wait', string, string]> = [
+    [l.sample ? 'info' : 'pass', 'Curve config', l.sample ? 'Sample' : 'Verified on-chain'],
+    ['pass', 'Supply', '1B fixed · mint revoked'],
+    ['pass', 'Trading fee', `${l.fee}% each way, fixed`],
+    ['pass', 'Fee split', `${l.creatorFeeShare}% creator · ${100 - l.creatorFeeShare}% Noxmint`],
+    [l.migrated ? 'pass' : 'wait', 'Graduation', l.migrated ? 'Done · DAMM v2' : `at 10 SOL · ${Math.round(l.progress * 100)}% there`],
+    ['pass', 'LP after graduation', '100% locked forever'],
+    ['wait', 'Private holdings', 'In development'],
+  ];
+  const icon = { pass: '<svg viewBox="0 0 16 16"><path d="m4 8.5 2.5 2.5L12 5.5"/></svg>', wait: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5"/></svg>', info: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" stroke-dasharray="2 2"/></svg>' };
+  $('checks').innerHTML = checks.map(([kind, label, value]) => `<div class="check ${kind}"><i>${icon[kind]}</i><span>${label}</span><b>${value}</b></div>`).join('');
+  $('checks-score').textContent = `${checks.filter((c) => c[0] === 'pass').length} of ${checks.length} in place`;
 }
 
 function renderToken(mint: string) {
@@ -249,15 +319,14 @@ function renderToken(mint: string) {
     $('token-desc').textContent = marketState === 'loading' ? 'Reading devnet.' : 'This mint is not a verified Noxmint launch.';
     return;
   }
-  if (selected?.mint !== l.mint) clearTradeQuote();
+  if (selected?.mint !== l.mint) { clearTradeQuote(); $<HTMLInputElement>('trade-amount').value = ''; }
   selected = l;
   document.title = `${l.name} ($${l.symbol}) · Noxmint`;
   $('token-art').innerHTML = artSquare(l.mint, l.image);
   $('trade-title').textContent = l.name;
+  $('tk-symbol').textContent = `$${l.symbol}`;
   const meta = $('token-meta');
-  meta.replaceChildren();
-  const sym = document.createElement('span'); sym.className = 'mono'; sym.textContent = `$${l.symbol}`;
-  meta.append(sym, statusBadge(l));
+  meta.replaceChildren(statusBadge(l));
   if (l.sample) meta.append(badge('sample', 'Sample'));
   if (!l.sample) {
     const copy = document.createElement('button');
@@ -266,34 +335,58 @@ function renderToken(mint: string) {
     copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(l.mint); copy.firstChild!.textContent = 'Copied '; setTimeout(() => (copy.firstChild!.textContent = `${short(l.mint)} `), 1400); } catch { /* clipboard unavailable */ } });
     meta.append(copy);
   }
-  if (l.createdAt) { const age = document.createElement('span'); age.textContent = `Launched ${ago(l.createdAt)}`; meta.append(age); }
+  if (l.createdAt) { const age = document.createElement('span'); age.textContent = `launched ${ago(l.createdAt)}`; meta.append(age); }
   $('token-desc').textContent = l.description;
-  const links = $('token-links');
-  links.innerHTML = l.sample ? '' : `<a class="button button-quiet button-small" href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan <span class="arrow">↗</span></a>`;
+  $('token-links').innerHTML = l.sample ? '' : `<a class="button button-quiet button-small" href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan <span class="arrow">↗</span></a>`;
   const sampleNote = $('token-sample');
   sampleNote.hidden = !l.sample;
   sampleNote.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg><span>This is a sample launch. Its numbers and trades are made up and it can\'t be traded.</span>';
 
+  // Price headline
+  const mcap = spotMcap(l);
+  const priceSol = mcap / SUPPLY;
+  $('tk-price').textContent = showUsd() ? usd(priceSol * solUsd!) : `${tiny(priceSol)} SOL`;
+  $('tk-price-alt').textContent = showUsd() ? `${tiny(priceSol)} SOL` : solUsd ? usd(priceSol * solUsd) : '';
+  const first = firstPrice(l);
+  const change = $('tk-change');
+  if (first) {
+    const pct = (priceSol / first - 1) * 100;
+    change.className = pct >= 0 ? 'up' : 'down';
+    change.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% since launch`;
+  } else { change.className = ''; change.textContent = 'no trades yet'; }
+  $('tk-mcap-label').textContent = l.migrated ? 'Market cap at graduation' : 'Market cap';
+  $('tk-mcap').textContent = money(mcap);
+
+  // Stat cards
   const raised = l.migrated ? 10 : raisedSol(l);
-  $('stat-raised').innerHTML = `${fmt(raised, 2)}<span class="unit">/ 10 SOL</span>`;
-  $('trade-stat-volume').innerHTML = l.volumeSol !== undefined ? `${fmt(l.volumeSol, 2)}<span class="unit">SOL</span>` : '—';
+  const buys = l.trades.filter((t) => t.side === 'buy').length;
+  $('stat-mcap').textContent = money(mcap);
+  $('stat-mcap-sub').textContent = moneyAlt(mcap);
+  $('trade-stat-volume').textContent = l.volumeSol !== undefined ? money(l.volumeSol) : '—';
+  $('stat-volume-sub').textContent = l.volumeSol !== undefined ? moneyAlt(l.volumeSol) : '';
   $('trade-stat-swaps').textContent = l.tradeCount !== undefined ? String(l.tradeCount) : '—';
-  $('stat-mcap-label').textContent = l.migrated ? 'Market cap at graduation' : 'Market cap';
-  $('stat-mcap').innerHTML = `${fmt(spotMcap(l), 2)}<span class="unit">SOL</span>`;
+  $('stat-swaps-sub').textContent = l.trades.length ? `${buys} buys · ${l.trades.length - buys} sells${l.tradeCount && l.tradeCount > l.trades.length ? ` in last ${l.trades.length}` : ''}` : '';
+  $('stat-raised').textContent = l.migrated ? 'Complete' : `${Math.round(l.progress * 100)}%`;
+  $('stat-bar').style.width = `${Math.round((l.migrated ? 1 : l.progress) * 100)}%`;
+  $('stat-fee').textContent = `${l.fee}% each way`;
+  $('stat-fee-sub').textContent = `${l.creatorFeeShare}% to the creator`;
+
+  // Bonding curve tab
   $('curve-chart').innerHTML = curveChart(l);
-  $('chart-caption').textContent = l.migrated ? 'Curve complete · graduated to Meteora DAMM v2' : `${fmt(raised, 2)} of 10 SOL raised · ${fmt(10 - raised, 2)} SOL to graduation`;
+  $('chart-note').textContent = l.migrated ? '10 SOL in → migrated to Meteora DAMM v2, liquidity locked' : `${fmt(raised, 2)} of 10 SOL raised · ${fmt(10 - raised, 2)} SOL to graduation`;
   void renderChart(l);
-  $('chart-note').textContent = l.migrated ? '10 SOL in → migrated to Meteora DAMM v2, liquidity locked' : `${fmt(raised, 2)} SOL in → graduates at 10 SOL`;
 
   // Trades
   $('tab-trades-count').textContent = String(l.tradeCount ?? l.trades.length);
-  const body = $('trade-history-list');
-  body.replaceChildren(...l.trades.slice(0, 25).map((t) => {
+  $('trade-history-list').replaceChildren(...l.trades.slice(0, 30).map((t) => {
     const tr = document.createElement('tr');
     const tx = t.signature && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(t.signature)
       ? `<a href="https://solscan.io/tx/${encodeURIComponent(t.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer" class="mono">${short(t.signature)} ↗</a>`
       : '<span class="faint">Sample</span>';
-    tr.innerHTML = `<td><span class="side ${t.side}">${t.side === 'buy' ? 'Buy' : 'Sell'}</span></td><td>${fmt(t.sol)}</td><td>${compact(t.tokens)}</td><td>${t.tokens > 0 ? fmt((t.sol / t.tokens) * SUPPLY, 2) : '—'}</td><td class="faint">${t.time ? ago(t.time) : '—'}</td><td>${tx}</td>`;
+    const p = t.tokens > 0 ? t.sol / t.tokens : 0;
+    const buy = t.side === 'buy';
+    tr.className = buy ? 'buy' : 'sell';
+    tr.innerHTML = `<td><span class="side ${t.side}">${buy ? 'Buy' : 'Sell'}</span></td><td class="mono">${showUsd() ? usd(p * solUsd!) : tiny(p)}</td><td>${fmt(t.sol, 3)} <span class="faint">SOL</span></td><td class="${t.side}">${buy ? '+' : '−'}${amount(t.tokens)} <span class="faint">${escapeHtml(l.symbol)}</span></td><td>${solUsd ? usd(t.sol * solUsd) : '—'}</td><td>${tx}</td><td class="faint">${t.time ? ago(t.time).replace(' ago', '') : '—'}</td>`;
     return tr;
   }));
   $('trade-history-status').textContent = l.sample ? '' : !l.indexed ? 'Trades appear once the devnet index picks this pool up.' : indexedAt ? `From the devnet index, updated ${ago(Date.parse(indexedAt))}.` : '';
@@ -306,15 +399,13 @@ function renderToken(mint: string) {
   $('proof-fee').textContent = `${l.fee}% fixed · ${l.creatorFeeShare}% creator / ${100 - l.creatorFeeShare}% Noxmint after Meteora's cut`;
   $('proof-progress').textContent = l.migrated ? 'Reached · migrated to DAMM v2' : `${Math.round(l.progress * 100)}% of the 10 SOL threshold`;
 
-  // Ticket
-  const stage = $('trade-stage'); stage.replaceChildren(statusBadge(l));
+  // Swap
   $('trade-graduated').hidden = !l.migrated || l.sample;
   $('trade-sample').hidden = !l.sample;
-  $('trade-workflow').hidden = l.migrated || l.sample;
   $<HTMLAnchorElement>('graduated-explorer').href = `https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet`;
-  $<HTMLButtonElement>('trade-quote-button').disabled = l.migrated || l.sample || !configs;
-  $('trade-status').textContent = l.sample || l.migrated ? '' : 'Trades are public on devnet. Get a live quote before you sign.';
-  updateUnit();
+  $('trade-status').textContent = l.sample || l.migrated ? '' : 'Trades are public on devnet. Check the minimum before you sign.';
+  renderSwapEstimate();
+  renderChecks(l);
 
   // Timeline
   const firstTrade = l.trades.length ? Math.min(...l.trades.filter((t) => t.time).map((t) => t.time!)) : undefined;
@@ -393,7 +484,16 @@ const quoteButton = $<HTMLButtonElement>('trade-quote-button');
 const tradeButton = $<HTMLButtonElement>('trade-submit-button');
 const tradeSide = () => ((document.querySelector('input[name="trade-side"]:checked') as HTMLInputElement | null)?.value || 'buy') as 'buy' | 'sell';
 
-function updateUnit() { $('trade-unit').textContent = tradeSide() === 'buy' ? 'SOL' : (selected?.symbol || 'TOKEN'); }
+function updateUnit() { renderSwapEstimate(); }
+
+let quoteTimer = 0;
+/** Live quotes follow the amount, like a swap box. The curve estimate shows until one arrives. */
+function scheduleQuote() {
+  clearTimeout(quoteTimer);
+  const l = selected;
+  if (!l || l.sample || l.migrated || !configs || !(Number($<HTMLInputElement>('trade-amount').value) > 0)) return;
+  quoteTimer = window.setTimeout(() => quoteButton.click(), 650);
+}
 
 function clearTradeQuote() {
   quoteRequest++;
@@ -401,6 +501,7 @@ function clearTradeQuote() {
   tradeButton.disabled = true;
   $('trade-quote').hidden = true;
   $('trade-panel').classList.remove('ready');
+  if (selected) updateSwapButton();
 }
 
 function formatRaw(raw: string, decimals: number) {
@@ -410,7 +511,22 @@ function formatRaw(raw: string, decimals: number) {
   return fraction ? `${whole}.${fraction}` : whole;
 }
 
-for (const el of document.querySelectorAll('input[name="trade-side"], #trade-amount, #trade-slippage')) el.addEventListener('input', () => { clearTradeQuote(); updateUnit(); });
+for (const el of document.querySelectorAll('input[name="trade-side"], #trade-amount, #trade-slippage')) el.addEventListener('input', (event) => {
+  if ((event.target as HTMLElement).getAttribute('name') === 'trade-side') $<HTMLInputElement>('trade-amount').value = '';
+  clearTradeQuote(); renderSwapEstimate(); scheduleQuote();
+});
+$('trade-presets').addEventListener('click', (event) => {
+  const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-preset]');
+  if (!b) return;
+  const v = b.dataset.preset!;
+  $<HTMLInputElement>('trade-amount').value = String(v.endsWith('M') ? parseFloat(v) * 1e6 : v.endsWith('K') ? parseFloat(v) * 1e3 : v);
+  clearTradeQuote(); renderSwapEstimate(); scheduleQuote();
+});
+$('trade-flip').addEventListener('click', () => {
+  const next = document.querySelector<HTMLInputElement>(`input[name="trade-side"][value="${tradeSide() === 'buy' ? 'sell' : 'buy'}"]`)!;
+  next.checked = true;
+  next.dispatchEvent(new Event('input', { bubbles: true }));
+});
 $('trade-panel').addEventListener('submit', (event) => event.preventDefault());
 
 quoteButton.addEventListener('click', async () => {
@@ -423,18 +539,21 @@ quoteButton.addEventListener('click', async () => {
   try {
     const { quoteDevnetTrade, formatTokenAmount } = await import('./trade');
     const side = tradeSide();
-    const amount = $<HTMLInputElement>('trade-amount').value.trim();
+    const amountIn = $<HTMLInputElement>('trade-amount').value.trim();
     const slippage = Number($<HTMLSelectElement>('trade-slippage').value);
-    const quote = await quoteDevnetTrade(rpcUrl, l.pool, l.config, l.fee, l.creatorFeeShare, side, amount, slippage);
+    const quote = await quoteDevnetTrade(rpcUrl, l.pool, l.config, l.fee, l.creatorFeeShare, side, amountIn, slippage);
     if (request !== quoteRequest || selected?.pool !== quote.pool) return;
     acceptedQuote = quote;
     const unit = side === 'buy' ? l.symbol : 'SOL';
     const decimals = side === 'buy' ? 6 : 9;
-    $('trade-output').textContent = `${formatTokenAmount(quote.expectedAmountOutRaw, decimals)} ${unit}`;
+    const out = Number(formatTokenAmount(quote.expectedAmountOutRaw, decimals));
+    $('trade-output').textContent = amount(out);
+    if (solUsd) $('trade-receive-usd').textContent = usd((side === 'buy' ? out * (curveMcap(raisedSol(l)) / SUPPLY) : out) * solUsd);
+    $('trade-estimate-tag').textContent = 'Live quote';
     $('trade-minimum').textContent = `${formatTokenAmount(quote.minimumAmountOutRaw, decimals)} ${unit}`;
     $('trade-quote').hidden = false;
-    tradeButton.disabled = false;
     $('trade-panel').classList.add('ready');
+    updateSwapButton();
     tradeStatus.textContent = 'Quote holds for 30 seconds. Check the minimum before you sign.';
   } catch (error) {
     tradeStatus.textContent = error instanceof Error ? error.message : 'Could not quote this trade.';
@@ -473,16 +592,45 @@ $('chart-tf').addEventListener('click', (event) => {
   chartTf = Number(b.dataset.tf);
   void renderChart(selected);
 });
+document.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((button) => button.addEventListener('click', () => {
+  const side = document.querySelector<HTMLInputElement>(`input[name="trade-side"][value="${button.dataset.jump}"]`)!;
+  if (!side.checked) { side.checked = true; side.dispatchEvent(new Event('input', { bubbles: true })); }
+  $('trade-panel').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  setTimeout(() => $<HTMLInputElement>('trade-amount').focus({ preventScroll: true }), 400);
+}));
 $('chart-mode').addEventListener('click', (event) => {
   const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-mode]');
   if (!b || !selected) return;
   chartMode = b.dataset.mode === 'price' ? 'price' : 'mcap';
   void renderChart(selected);
 });
-document.querySelectorAll<HTMLButtonElement>('[data-chart-view]').forEach((view) => view.addEventListener('click', () => {
-  document.querySelectorAll<HTMLButtonElement>('[data-chart-view]').forEach((v) => { const on = v === view; v.classList.toggle('active', on); v.setAttribute('aria-selected', String(on)); });
-  document.querySelectorAll<HTMLElement>('[data-chart-panel]').forEach((p) => { p.hidden = p.dataset.chartPanel !== view.dataset.chartView; });
-}));
+$('chart-style').addEventListener('click', (event) => {
+  const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-style]');
+  if (!b || !selected) return;
+  chartStyle = b.dataset.style === 'line' ? 'line' : 'candles';
+  void renderChart(selected);
+});
+$('chart-cur').addEventListener('click', (event) => {
+  const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-cur]');
+  if (!b || !selected) return;
+  chartCur = b.dataset.cur === 'sol' ? 'sol' : 'usd';
+  renderToken(selected.mint);
+});
+
+/** Mainnet SOL/USD, only to show devnet amounts in dollar terms. Falls back to SOL if unavailable. */
+async function loadSolPrice() {
+  try {
+    const response = await fetch('/api/sol-price', { signal: AbortSignal.timeout(6000) });
+    const json = response.ok ? await response.json() as { usd?: number } : null;
+    if (json?.usd && json.usd > 1) {
+      const changed = solUsd === null;
+      solUsd = json.usd;
+      if (changed && currentPage.startsWith('token/') && selected) renderToken(selected.mint);
+    }
+  } catch { /* keep showing SOL */ }
+}
+void loadSolPrice();
+setInterval(loadSolPrice, 60_000);
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((t) => { const on = t === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', String(on)); });
   document.querySelectorAll<HTMLElement>('[data-tab-panel]').forEach((p) => { p.hidden = p.dataset.tabPanel !== tab.dataset.tab; });

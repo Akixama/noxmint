@@ -128,106 +128,134 @@
 
       <!-- TOKEN -->
       <div class="page" data-page="token" hidden>
-        <section class="wrap">
-          <div class="token-head">
-            <div id="token-art"></div>
-            <div>
-              <h1 class="token-name" id="trade-title">Token</h1>
-              <div class="token-meta" id="token-meta"></div>
-              <p class="token-desc" id="token-desc"></p>
+        <section class="term">
+          <div class="term-main">
+            <div class="tk-head">
+              <div id="token-art"></div>
+              <div class="tk-id">
+                <div class="tk-title"><h1 class="token-name" id="trade-title">Token</h1><span class="tk-sym" id="tk-symbol"></span></div>
+                <div class="token-meta" id="token-meta"></div>
+              </div>
+              <div class="token-links" id="token-links"></div>
             </div>
-            <div class="token-links" id="token-links"></div>
-          </div>
-          <div class="sample-banner" id="token-sample" hidden></div>
-          <div class="stat-strip">
-            <div><span id="stat-mcap-label">Market cap</span><strong id="stat-mcap">—</strong></div>
-            <div><span>Raised on curve</span><strong id="stat-raised">—</strong></div>
-            <div><span>Volume</span><strong id="trade-stat-volume">—</strong></div>
-            <div><span>Trades</span><strong id="trade-stat-swaps">—</strong></div>
-          </div>
-          <div class="token-layout">
-            <div>
-              <div class="panel chart-panel">
-                <div class="chart-top">
-                  <div class="chart-value">
-                    <span id="chart-label">Market cap</span>
-                    <div><strong id="chart-now">—</strong><small id="chart-change"></small></div>
-                  </div>
-                  <div class="pills chart-views" role="tablist" aria-label="Chart view">
-                    <button type="button" class="active" data-chart-view="candles" aria-selected="true">Chart</button>
-                    <button type="button" data-chart-view="curve" aria-selected="false">Bonding curve</button>
-                  </div>
-                </div>
-                <div data-chart-panel="candles">
-                  <div class="chart-toolbar">
-                    <div class="chart-tf" id="chart-tf" role="group" aria-label="Candle size"></div>
-                    <div class="chart-tf" id="chart-mode" role="group" aria-label="Chart value">
-                      <button type="button" data-mode="mcap" class="active">MCap</button>
-                      <button type="button" data-mode="price">Price</button>
-                    </div>
-                    <span class="chart-unit">in SOL</span>
-                  </div>
-                  <div class="price-chart-wrap">
-                    <div class="chart-legend" id="chart-legend"></div>
-                    <div class="price-chart" id="price-chart"></div>
-                    <div class="chart-empty" id="chart-empty" hidden></div>
-                  </div>
-                </div>
-                <div data-chart-panel="curve" hidden>
-                  <div class="panel-body"><svg class="curve-chart" id="curve-chart" viewBox="0 0 640 260" role="img" aria-label="Bonding curve progress"></svg><p class="chart-note" id="chart-note"></p></div>
-                </div>
-                <div class="chart-foot"><span id="chart-caption">0 → 10 SOL</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Chart: TradingView Lightweight Charts™</a></div>
+            <div class="sample-banner" id="token-sample" hidden></div>
+
+            <div class="tk-price-row">
+              <div class="tk-price">
+                <strong id="tk-price">—</strong>
+                <div class="tk-sub"><span id="tk-price-alt"></span><span id="tk-change"></span></div>
+                <div class="tk-mcap"><span id="tk-mcap-label">Market cap</span> <b id="tk-mcap">—</b></div>
               </div>
-              <div class="tabs" role="tablist">
-                <button type="button" role="tab" class="active" data-tab="trades" aria-selected="true">Trades <span id="tab-trades-count">0</span></button>
-                <button type="button" role="tab" data-tab="rules" aria-selected="false">Launch rules</button>
-              </div>
-              <div data-tab-panel="trades">
-                <table class="trade-table"><thead><tr><th>Side</th><th>SOL</th><th>Tokens</th><th>MCap</th><th>When</th><th>Tx</th></tr></thead><tbody id="trade-history-list"></tbody></table>
-                <p class="status-line" id="trade-history-status"></p>
-              </div>
-              <div data-tab-panel="rules" hidden>
-                <div class="rules" style="padding-top: 8px">
-                  <div><span>Mint</span><strong id="proof-mint">—</strong></div>
-                  <div><span>Creator</span><strong id="proof-creator">—</strong></div>
-                  <div><span>Curve config</span><strong id="proof-config">—</strong></div>
-                  <div><span>Trading fee</span><strong class="plain" id="proof-fee">—</strong></div>
-                  <div><span>Supply</span><strong class="plain">1,000,000,000 fixed · mint authority revoked</strong></div>
-                  <div><span>Graduation</span><strong class="plain" id="proof-progress">—</strong></div>
-                  <div><span>After graduation</span><strong class="plain">Liquidity moves to Meteora DAMM v2, 100% permanently locked</strong></div>
+              <div class="chart-tools">
+                <div class="seg" id="chart-style" role="group" aria-label="Chart style">
+                  <button type="button" data-style="line">Line</button>
+                  <button type="button" data-style="candles" class="active">Candles</button>
+                </div>
+                <div class="seg" id="chart-tf" role="group" aria-label="Candle size"></div>
+                <div class="seg" id="chart-mode" role="group" aria-label="Chart value">
+                  <button type="button" data-mode="mcap" class="active">MCap</button>
+                  <button type="button" data-mode="price">Price</button>
+                </div>
+                <div class="seg" id="chart-cur" role="group" aria-label="Currency">
+                  <button type="button" data-cur="usd" class="active">USD</button>
+                  <button type="button" data-cur="sol">SOL</button>
                 </div>
               </div>
             </div>
-            <div class="side-col">
-              <form class="panel ticket" id="trade-panel" novalidate>
-                <div class="panel-head"><strong>Trade</strong><span id="trade-stage"></span></div>
-                <div class="panel-body">
-                  <div id="trade-graduated" hidden class="notice"><strong>This curve is complete.</strong>The token graduated to Meteora DAMM v2, so curve trading is closed here. <a id="graduated-explorer" href="#/discover" target="_blank" rel="noopener noreferrer">See the token on Solscan ↗</a></div>
-                  <div id="trade-sample" hidden class="notice"><strong>Sample launch.</strong>This token is made up to show how the market looks. It can't be traded. <a href="#/discover">Find a real launch ↗</a></div>
-                  <div id="trade-workflow">
-                    <div class="segmented" role="radiogroup" aria-label="Trade side">
-                      <label><input type="radio" name="trade-side" value="buy" checked /><span>Buy</span></label>
-                      <label><input type="radio" name="trade-side" value="sell" /><span>Sell</span></label>
-                    </div>
-                    <label class="field">Amount<div class="amount-wrap"><input id="trade-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.1" /><span id="trade-unit">SOL</span></div></label>
-                    <label class="field">Max slippage<select id="trade-slippage" class="select dd-full"><option value="50">0.5%</option><option value="100" selected>1%</option><option value="300">3%</option><option value="500">5%</option></select></label>
-                    <div class="quote" id="trade-quote" hidden><span>You receive about</span><strong id="trade-output">—</strong><span>At least</span><strong id="trade-minimum">—</strong></div>
-                    <div class="ticket-actions">
-                      <button class="button button-quiet" id="trade-quote-button" type="button">Get live quote</button>
-                      <button class="button button-primary" id="trade-submit-button" type="button" disabled>Review in wallet</button>
-                    </div>
-                  </div>
-                  <p class="status-line" id="trade-status" role="status"></p>
-                </div>
-              </form>
-              <div class="panel">
-                <div class="panel-head"><strong>Timeline</strong></div>
-                <div class="panel-body"><div class="timeline" id="timeline"></div></div>
+
+            <div class="price-chart-wrap">
+              <div class="chart-legend" id="chart-legend"></div>
+              <div class="price-chart" id="price-chart"></div>
+              <div class="chart-empty" id="chart-empty" hidden></div>
+            </div>
+            <div class="chart-foot"><span id="chart-caption"></span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Chart: TradingView Lightweight Charts™</a></div>
+
+            <div class="tk-stats">
+              <div><span>Market cap</span><strong id="stat-mcap">—</strong><small id="stat-mcap-sub"></small></div>
+              <div><span>Volume</span><strong id="trade-stat-volume">—</strong><small id="stat-volume-sub"></small></div>
+              <div><span>Trades</span><strong id="trade-stat-swaps">—</strong><small id="stat-swaps-sub"></small></div>
+              <div><span>Bonding curve</span><strong id="stat-raised">—</strong><div class="tk-bar"><i id="stat-bar"></i></div></div>
+              <div><span>Trading fee</span><strong id="stat-fee">—</strong><small id="stat-fee-sub"></small></div>
+            </div>
+
+            <p class="token-desc" id="token-desc"></p>
+
+            <div class="tabs" role="tablist">
+              <button type="button" role="tab" class="active" data-tab="trades" aria-selected="true">Trades <span id="tab-trades-count">0</span></button>
+              <button type="button" role="tab" data-tab="curve" aria-selected="false">Bonding curve</button>
+              <button type="button" role="tab" data-tab="rules" aria-selected="false">Launch rules</button>
+            </div>
+            <div data-tab-panel="trades">
+              <div class="table-scroll">
+                <table class="trade-table"><thead><tr><th>Type</th><th>Price</th><th>Amount</th><th>Tokens</th><th>Value</th><th>Tx</th><th>Time</th></tr></thead><tbody id="trade-history-list"></tbody></table>
+              </div>
+              <p class="status-line" id="trade-history-status"></p>
+            </div>
+            <div data-tab-panel="curve" hidden>
+              <svg class="curve-chart" id="curve-chart" viewBox="0 0 640 260" role="img" aria-label="Bonding curve progress"></svg>
+              <p class="chart-note" id="chart-note"></p>
+            </div>
+            <div data-tab-panel="rules" hidden>
+              <div class="rules" style="padding-top: 8px">
+                <div><span>Mint</span><strong id="proof-mint">—</strong></div>
+                <div><span>Creator</span><strong id="proof-creator">—</strong></div>
+                <div><span>Curve config</span><strong id="proof-config">—</strong></div>
+                <div><span>Trading fee</span><strong class="plain" id="proof-fee">—</strong></div>
+                <div><span>Supply</span><strong class="plain">1,000,000,000 fixed · mint authority revoked</strong></div>
+                <div><span>Graduation</span><strong class="plain" id="proof-progress">—</strong></div>
+                <div><span>After graduation</span><strong class="plain">Liquidity moves to Meteora DAMM v2, 100% permanently locked</strong></div>
               </div>
             </div>
           </div>
+
+          <aside class="term-side">
+            <form class="swap ticket" id="trade-panel" novalidate>
+              <div class="swap-top">
+                <div class="segmented swap-side" role="radiogroup" aria-label="Trade side">
+                  <label><input type="radio" name="trade-side" value="buy" checked /><span>Buy</span></label>
+                  <label><input type="radio" name="trade-side" value="sell" /><span>Sell</span></label>
+                </div>
+                <label class="swap-slip"><span class="sr-only">Max slippage</span><select id="trade-slippage" class="dd-chip" aria-label="Max slippage"><option value="50">0.5% slippage</option><option value="100" selected>1% slippage</option><option value="300">3% slippage</option><option value="500">5% slippage</option></select></label>
+              </div>
+              <div class="swap-box">
+                <div class="swap-label"><span>You pay</span><span id="trade-balance"></span></div>
+                <div class="swap-row"><input id="trade-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount to pay" /><span class="swap-unit" id="trade-unit">SOL</span></div>
+                <div class="swap-foot"><span id="trade-pay-usd">$0</span><div class="swap-presets" id="trade-presets"></div></div>
+              </div>
+              <button type="button" class="swap-flip" id="trade-flip" aria-label="Switch between buy and sell"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m0 0-5-5m5 5 5-5"/></svg></button>
+              <div class="swap-box">
+                <div class="swap-label"><span>You receive</span><span id="trade-estimate-tag"></span></div>
+                <div class="swap-row"><strong id="trade-output">0</strong><span class="swap-unit" id="trade-receive-unit">TOKEN</span></div>
+                <div class="swap-foot"><span id="trade-receive-usd">$0</span></div>
+              </div>
+              <div class="swap-facts">
+                <div><span>Minimum received</span><b id="trade-minimum">—</b></div>
+                <div><span>Price impact</span><b id="trade-impact">—</b></div>
+                <div><span>Trading fee</span><b id="trade-fee">—</b></div>
+              </div>
+              <div class="quote" id="trade-quote" hidden></div>
+              <button class="button button-primary swap-go" id="trade-submit-button" type="button" disabled>Enter an amount</button>
+              <button class="swap-refresh" id="trade-quote-button" type="button">Refresh live quote</button>
+              <div id="trade-workflow"></div>
+              <div id="trade-graduated" hidden class="notice"><strong>This curve is complete.</strong>The token graduated to Meteora DAMM v2, so curve trading is closed here. <a id="graduated-explorer" href="#/discover" target="_blank" rel="noopener noreferrer">See the token on Solscan ↗</a></div>
+              <div id="trade-sample" hidden class="notice"><strong>Sample launch.</strong>The estimate uses the real curve math, but this token is made up and can't be traded. <a href="#/discover">Find a real launch ↗</a></div>
+              <p class="status-line" id="trade-status" role="status"></p>
+              <span id="trade-stage" hidden></span>
+            </form>
+
+            <div class="panel">
+              <div class="panel-head"><strong>Launch checks</strong><small id="checks-score"></small></div>
+              <div class="panel-body checks" id="checks"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head"><strong>Timeline</strong></div>
+              <div class="panel-body"><div class="timeline" id="timeline"></div></div>
+            </div>
+          </aside>
         </section>
       </div>
+      <div class="tk-mobile-bar"><button type="button" class="button button-primary" data-jump="buy">Buy</button><button type="button" class="button button-quiet" data-jump="sell">Sell</button></div>
 
       <!-- LAUNCH -->
       <div class="page" data-page="launch" hidden>

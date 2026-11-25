@@ -9,7 +9,7 @@ export function enhanceSelect(select: HTMLSelectElement) {
   const id = `${select.id || 'select'}-list`;
 
   const wrap = document.createElement('div');
-  wrap.className = `dd${select.classList.contains('dd-full') ? ' dd-full' : ''}`;
+  wrap.className = ['dd', ...['dd-full', 'dd-chip'].filter((c) => select.classList.contains(c))].join(' ');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'dd-button';

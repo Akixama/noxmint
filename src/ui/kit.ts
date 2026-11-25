@@ -106,6 +106,42 @@ export function compact(value: number) {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: value >= 1e6 ? 1 : 0 }).format(value);
 }
 
+const subscripts = '₀₁₂₃₄₅₆₇₈₉';
+/** 0.00000004444 → 0.0₇4444, the way trading screens show tiny token prices. */
+export function tiny(p: number) {
+  if (!isFinite(p) || p <= 0) return '0';
+  if (p >= 1) return p.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (p >= 0.01) return p.toFixed(4);
+  let zeros = Math.floor(-Math.log10(p));
+  let sig = Math.round(p * 10 ** (zeros + 4));
+  if (sig >= 10_000) { zeros -= 1; sig = Math.round(sig / 10); }
+  const digits = String(sig).padStart(4, '0');
+  if (zeros < 3) return `0.${'0'.repeat(zeros)}${digits}`;
+  return `0.0${String(zeros).split('').map((d) => subscripts[+d]).join('')}${digits}`;
+}
+
+/** Dollar amounts the way trading screens show them: $131.7K, $12.34, $0.0₅1234. */
+export function usd(v: number) {
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return `$${(v / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `$${(v / 1e6).toFixed(2)}M`;
+  if (abs >= 1e4) return `$${(v / 1e3).toFixed(1)}K`;
+  if (abs >= 1e3) return `$${(v / 1e3).toFixed(2)}K`;
+  if (abs >= 0.01) return `$${v.toFixed(2)}`;
+  return `$${tiny(v)}`;
+}
+
+/** Compact token or SOL amounts: 31.87K, 2.05M, 0.068. */
+export function amount(v: number) {
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${(v / 1e3).toFixed(2)}K`;
+  if (abs >= 1) return v.toFixed(2);
+  if (abs >= 0.001) return v.toFixed(3);
+  return tiny(v);
+}
+
 export function short(address: string) {
   return address.length > 12 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 }
