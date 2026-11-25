@@ -140,23 +140,50 @@
           </div>
           <div class="sample-banner" id="token-sample" hidden></div>
           <div class="stat-strip">
+            <div><span id="stat-mcap-label">Market cap</span><strong id="stat-mcap">—</strong></div>
             <div><span>Raised on curve</span><strong id="stat-raised">—</strong></div>
             <div><span>Volume</span><strong id="trade-stat-volume">—</strong></div>
             <div><span>Trades</span><strong id="trade-stat-swaps">—</strong></div>
-            <div><span>Stage</span><strong id="trade-stat-stage">—</strong></div>
           </div>
           <div class="token-layout">
             <div>
-              <div class="panel">
-                <div class="panel-head"><strong>Price along the curve</strong><small id="chart-caption">0 → 10 SOL</small></div>
-                <div class="panel-body"><svg class="curve-chart" id="curve-chart" viewBox="0 0 640 260" role="img" aria-label="Bonding curve progress"></svg><p class="chart-note" id="chart-note"></p></div>
+              <div class="panel chart-panel">
+                <div class="chart-top">
+                  <div class="chart-value">
+                    <span id="chart-label">Market cap</span>
+                    <div><strong id="chart-now">—</strong><small id="chart-change"></small></div>
+                  </div>
+                  <div class="pills chart-views" role="tablist" aria-label="Chart view">
+                    <button type="button" class="active" data-chart-view="candles" aria-selected="true">Chart</button>
+                    <button type="button" data-chart-view="curve" aria-selected="false">Bonding curve</button>
+                  </div>
+                </div>
+                <div data-chart-panel="candles">
+                  <div class="chart-toolbar">
+                    <div class="chart-tf" id="chart-tf" role="group" aria-label="Candle size"></div>
+                    <div class="chart-tf" id="chart-mode" role="group" aria-label="Chart value">
+                      <button type="button" data-mode="mcap" class="active">MCap</button>
+                      <button type="button" data-mode="price">Price</button>
+                    </div>
+                    <span class="chart-unit">in SOL</span>
+                  </div>
+                  <div class="price-chart-wrap">
+                    <div class="chart-legend" id="chart-legend"></div>
+                    <div class="price-chart" id="price-chart"></div>
+                    <div class="chart-empty" id="chart-empty" hidden></div>
+                  </div>
+                </div>
+                <div data-chart-panel="curve" hidden>
+                  <div class="panel-body"><svg class="curve-chart" id="curve-chart" viewBox="0 0 640 260" role="img" aria-label="Bonding curve progress"></svg><p class="chart-note" id="chart-note"></p></div>
+                </div>
+                <div class="chart-foot"><span id="chart-caption">0 → 10 SOL</span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Chart: TradingView Lightweight Charts™</a></div>
               </div>
               <div class="tabs" role="tablist">
                 <button type="button" role="tab" class="active" data-tab="trades" aria-selected="true">Trades <span id="tab-trades-count">0</span></button>
                 <button type="button" role="tab" data-tab="rules" aria-selected="false">Launch rules</button>
               </div>
               <div data-tab-panel="trades">
-                <table class="trade-table"><thead><tr><th>Side</th><th>Tokens</th><th>SOL</th><th>When</th><th>Tx</th></tr></thead><tbody id="trade-history-list"></tbody></table>
+                <table class="trade-table"><thead><tr><th>Side</th><th>SOL</th><th>Tokens</th><th>MCap</th><th>When</th><th>Tx</th></tr></thead><tbody id="trade-history-list"></tbody></table>
                 <p class="status-line" id="trade-history-status"></p>
               </div>
               <div data-tab-panel="rules" hidden>

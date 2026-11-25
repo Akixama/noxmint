@@ -32,6 +32,10 @@ The design passes follow [Unslop by Damir Sokolovsky](https://github.com/heydami
 
 The figure count-up in `src/ui/kit.ts` is ported from [CountUp](https://github.com/DavidHDev/react-bits/tree/main/src/content/TextAnimations/CountUp) by David Haz, under the same MIT + Commons Clause license reproduced above for Spotlight Card.
 
+## TradingView Lightweight Charts
+
+The token price chart uses [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) 5.2.1, licensed under the Apache License 2.0 (`node_modules/lightweight-charts/LICENSE`). Attribution notice: TradingView Lightweight Charts™, Copyright (c) 2025 TradingView, Inc., https://www.tradingview.com/. The chart footer on each token page links to TradingView as the license requires.
+
 ## Typefaces
 
 [Overused Grotesk](https://github.com/RandomMaerks/Overused-Grotesk) by Bao Nguyen / RandomMaerks and [Newsreader](https://github.com/productiontype/NewsReader) by Production Type are licensed under the SIL Open Font License 1.1. Noxmint uses Overused Grotesk for interface text and Newsreader for editorial display text. Copies of their licenses are included in `public/fonts/`.

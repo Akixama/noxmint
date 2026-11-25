@@ -3,7 +3,8 @@ import type { TradeQuote } from './trade';
 import { mountHero } from './ui/hero';
 import { mountDiscoverScene, mountHowScene, mountLaunchScene, mountPortfolioScene } from './ui/scenes';
 import { ago, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonDisc, moonPath, short, tokenHue, toast } from './ui/kit';
-import { isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
+import { SUPPLY, curveMcap, isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
+import type { ChartMode, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 
 // Solana and Meteora SDK modules expect Buffer in browser globals.
@@ -30,6 +31,10 @@ let acceptedQuote: TradeQuote | null = null;
 let quoteRequest = 0;
 const seenSignatures = new Set<string>();
 let currentPage = '';
+let chartMode: ChartMode = 'mcap';
+let chartTf = 0; // 0 picks a timeframe that fits the token's history
+let priceChart: PriceChart | null = null;
+let chartModule: Promise<typeof import('./ui/chart')> | null = null;
 
 // ---------- Data ----------
 
@@ -174,8 +179,7 @@ function renderDiscover() {
 function curveChart(l: Launch) {
   const W = 640, H = 260, L = 48, R = 24, T = 32, B = 36;
   const pw = W - L - R, ph = H - T - B;
-  const k = 0.25;
-  const price = (sol: number) => Math.pow(1 + k * sol, 2);
+  const price = (sol: number) => curveMcap(sol);
   const p0 = price(0), p10 = price(10);
   const X = (sol: number) => L + (sol / 10) * pw;
   const Y = (sol: number) => T + (1 - (price(sol) - p0) / (p10 - p0)) * ph;
@@ -196,6 +200,44 @@ function curveChart(l: Launch) {
     <circle cx="${mx}" cy="${my}" r="9" fill="#0b0b0d" stroke="rgba(244,242,233,.5)"/>
     <path d="${moonPath(mx, my, 8.5, l.migrated ? 1 : l.progress)}" fill="#f4f2e9"/>
     <text x="${mx > W - 140 ? mx - 18 : mx + 16}" y="${my + (my < T + 30 ? 26 : -14)}" text-anchor="${mx > W - 140 ? 'end' : 'start'}" style="fill: #f0efea">${fmt(raised, 2)} SOL${l.migrated ? ' · complete' : ''}</text>`;
+}
+
+const spotMcap = (l: Launch) => curveMcap(l.migrated ? 10 : raisedSol(l));
+
+async function renderChart(l: Launch) {
+  if (!priceChart) {
+    $('chart-empty').hidden = false;
+    $('chart-empty').innerHTML = '<span class="spin"></span><span>Loading chart</span>';
+  }
+  const chart = await (chartModule ??= import('./ui/chart'));
+  if (selected?.mint !== l.mint) return;
+  priceChart ??= chart.mountPriceChart($('price-chart'), $('chart-legend'));
+  const tf = chartTf || chart.autoTimeframe(l.trades);
+  $('chart-tf').replaceChildren(...chart.TIMEFRAMES.map((t) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.tf = String(t.sec); b.textContent = t.label;
+    b.classList.toggle('active', t.sec === tf);
+    return b;
+  }));
+  document.querySelectorAll<HTMLButtonElement>('#chart-mode [data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === chartMode));
+  const candles = priceChart.set(l.trades, { tf, mode: chartMode, migrated: l.migrated, key: `${l.mint}:${tf}:${chartMode}` });
+
+  const empty = $('chart-empty');
+  empty.hidden = candles.length > 0;
+  empty.innerHTML = !l.sample && !l.indexed
+    ? '<strong>Waiting for the index</strong><span>Candles appear once the devnet index picks this pool up.</span>'
+    : '<strong>No trades yet</strong><span>The chart starts with the first buy.</span>';
+
+  const now = chartMode === 'mcap' ? spotMcap(l) : spotMcap(l) / SUPPLY;
+  $('chart-label').textContent = `${chartMode === 'mcap' ? 'Market cap' : 'Price'}${l.migrated ? ' at graduation' : ''}`;
+  $('chart-now').innerHTML = `${chartMode === 'mcap' ? chart.formatMcap(now) : chart.formatPrice(now)}<span class="unit">SOL</span>`;
+  const change = $('chart-change');
+  const first = candles[0]?.open;
+  if (first) {
+    const pct = (now / first - 1) * 100;
+    change.className = pct >= 0 ? 'up' : 'down';
+    change.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% since first trade`;
+  } else { change.className = ''; change.textContent = ''; }
 }
 
 function renderToken(mint: string) {
@@ -235,20 +277,22 @@ function renderToken(mint: string) {
   $('stat-raised').innerHTML = `${fmt(raised, 2)}<span class="unit">/ 10 SOL</span>`;
   $('trade-stat-volume').innerHTML = l.volumeSol !== undefined ? `${fmt(l.volumeSol, 2)}<span class="unit">SOL</span>` : '—';
   $('trade-stat-swaps').textContent = l.tradeCount !== undefined ? String(l.tradeCount) : '—';
-  $('trade-stat-stage').textContent = l.migrated ? 'Graduated' : `${Math.round(l.progress * 100)}% full`;
+  $('stat-mcap-label').textContent = l.migrated ? 'Market cap at graduation' : 'Market cap';
+  $('stat-mcap').innerHTML = `${fmt(spotMcap(l), 2)}<span class="unit">SOL</span>`;
   $('curve-chart').innerHTML = curveChart(l);
-  $('chart-caption').textContent = l.migrated ? 'Complete' : `${fmt(10 - raised, 2)} SOL to graduation`;
+  $('chart-caption').textContent = l.migrated ? 'Curve complete · graduated to Meteora DAMM v2' : `${fmt(raised, 2)} of 10 SOL raised · ${fmt(10 - raised, 2)} SOL to graduation`;
+  void renderChart(l);
   $('chart-note').textContent = l.migrated ? '10 SOL in → migrated to Meteora DAMM v2, liquidity locked' : `${fmt(raised, 2)} SOL in → graduates at 10 SOL`;
 
   // Trades
   $('tab-trades-count').textContent = String(l.tradeCount ?? l.trades.length);
   const body = $('trade-history-list');
-  body.replaceChildren(...l.trades.slice(0, 12).map((t) => {
+  body.replaceChildren(...l.trades.slice(0, 25).map((t) => {
     const tr = document.createElement('tr');
     const tx = t.signature && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(t.signature)
       ? `<a href="https://solscan.io/tx/${encodeURIComponent(t.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer" class="mono">${short(t.signature)} ↗</a>`
       : '<span class="faint">Sample</span>';
-    tr.innerHTML = `<td><span class="side ${t.side}">${t.side === 'buy' ? 'Buy' : 'Sell'}</span></td><td>${compact(t.tokens)}</td><td>${fmt(t.sol)}</td><td class="faint">${t.time ? ago(t.time) : '—'}</td><td>${tx}</td>`;
+    tr.innerHTML = `<td><span class="side ${t.side}">${t.side === 'buy' ? 'Buy' : 'Sell'}</span></td><td>${fmt(t.sol)}</td><td>${compact(t.tokens)}</td><td>${t.tokens > 0 ? fmt((t.sol / t.tokens) * SUPPLY, 2) : '—'}</td><td class="faint">${t.time ? ago(t.time) : '—'}</td><td>${tx}</td>`;
     return tr;
   }));
   $('trade-history-status').textContent = l.sample ? '' : !l.indexed ? 'Trades appear once the devnet index picks this pool up.' : indexedAt ? `From the devnet index, updated ${ago(Date.parse(indexedAt))}.` : '';
@@ -420,6 +464,24 @@ tradeButton.addEventListener('click', async () => {
   } finally { quoteButton.disabled = false; }
 });
 
+// Fetch the chart code in the background so token pages open with it ready.
+setTimeout(() => { chartModule ??= import('./ui/chart'); }, 2500);
+$('chart-tf').addEventListener('click', (event) => {
+  const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tf]');
+  if (!b || !selected) return;
+  chartTf = Number(b.dataset.tf);
+  void renderChart(selected);
+});
+$('chart-mode').addEventListener('click', (event) => {
+  const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-mode]');
+  if (!b || !selected) return;
+  chartMode = b.dataset.mode === 'price' ? 'price' : 'mcap';
+  void renderChart(selected);
+});
+document.querySelectorAll<HTMLButtonElement>('[data-chart-view]').forEach((view) => view.addEventListener('click', () => {
+  document.querySelectorAll<HTMLButtonElement>('[data-chart-view]').forEach((v) => { const on = v === view; v.classList.toggle('active', on); v.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll<HTMLElement>('[data-chart-panel]').forEach((p) => { p.hidden = p.dataset.chartPanel !== view.dataset.chartView; });
+}));
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((t) => { const on = t === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', String(on)); });
   document.querySelectorAll<HTMLElement>('[data-tab-panel]').forEach((p) => { p.hidden = p.dataset.tabPanel !== tab.dataset.tab; });

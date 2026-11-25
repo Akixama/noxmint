@@ -59,22 +59,55 @@ export function sampleLaunches(now = Date.now()): Launch[] {
     const ageHours = index === seeds.length - 1 ? 0.3 : 0.6 + Math.pow(random(), 1.6) * 70;
     const createdAt = anchor - ageHours * 3_600_000;
     const raised = progress * 10;
-    const tradeCount = progress === 0 ? 0 : Math.max(3, Math.round(raised * (6 + random() * 14)));
-    const volumeSol = progress === 0 ? 0 : raised * (1.2 + random() * 1.4);
-    const trades: Trade[] = [];
-    let t = anchor - random() * 900_000;
-    for (let i = 0; i < Math.min(tradeCount, 12); i++) {
-      const side = random() < 0.68 ? 'buy' : 'sell';
-      const sol = Math.pow(random(), 2.2) * 2.4 + 0.01;
-      trades.push({ side, sol, tokens: sol * (2_400_000 / (1 + raised)) * (0.8 + random() * 0.4), time: Math.max(createdAt, t), sample: true });
-      t -= 120_000 + random() * Math.max(600_000, ageHours * 3_600_000 / 10);
-    }
+    const n = progress === 0 ? 0 : Math.min(260, Math.max(4, Math.round(raised * (8 + random() * 16))));
+    const trades = sampleTrades(random, n, raised, createdAt, progress >= 1 ? createdAt + (anchor - createdAt) * (0.35 + random() * 0.4) : anchor - random() * 600_000);
+    const tradeCount = trades.length;
+    const volumeSol = trades.reduce((sum, t) => sum + t.sol, 0);
     return {
       mint: fakeAddress(random), pool: fakeAddress(random), creator: fakeAddress(random), config: 'sample',
       name, symbol, description, fee: ([2, 3, 4] as const)[Math.floor(random() * 3)], creatorFeeShare: 80 as const,
       progress, migrated: progress >= 1, sample: true, createdAt, volumeSol, tradeCount, trades, indexed: true,
     };
   });
+}
+
+/**
+ * The Noxmint curve (scripts/curve-preset.mjs) behaves like a constant-product pool with 5 SOL of
+ * virtual liquidity: 750M of the 1B supply sell for 10 SOL, so the market cap runs from about
+ * 4.4 SOL at launch to 40 SOL at graduation. Used for spot price and for sample trade history.
+ */
+export const SUPPLY = 1_000_000_000;
+const VIRTUAL_SOL = 5;
+const CURVE_K = 5_625_000_000;
+export const curvePrice = (solIn: number) => (VIRTUAL_SOL + solIn) ** 2 / CURVE_K;
+export const curveMcap = (solIn: number) => curvePrice(solIn) * SUPPLY;
+const tokensBetween = (a: number, b: number) => Math.abs(CURVE_K / (VIRTUAL_SOL + a) - CURVE_K / (VIRTUAL_SOL + b));
+
+/** A seeded trade path that walks the curve from 0 to raised SOL, newest first. */
+function sampleTrades(random: () => number, n: number, raised: number, start: number, end: number): Trade[] {
+  if (!n) return [];
+  // Bursty timing: short gaps in clusters, long quiet stretches between them.
+  const gaps = Array.from({ length: n }, () => -Math.log(1 - random() * 0.999) * (random() < 0.3 ? 4 : 0.6));
+  const total = gaps.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  const times = gaps.map((g) => start + ((acc += g) / total) * (end - start));
+  // Drift up the curve with momentum swings, never below 0 or past graduation early.
+  const shape = 0.7 + random() * 0.8;
+  let wiggle = 0;
+  let prev = 0;
+  const trades: Trade[] = [];
+  for (let i = 0; i < n; i++) {
+    const f = (i + 1) / n;
+    wiggle = wiggle * 0.82 + (random() - 0.5) * 0.34;
+    const jitter = (random() - 0.5) * 0.08;
+    let target = i === n - 1 ? raised : raised * (Math.pow(f, shape) + (wiggle + jitter) * (1 - f * 0.8));
+    target = Math.max(0, Math.min(i === n - 1 ? 10 : 9.9, target));
+    if (Math.abs(target - prev) < 0.004) target = Math.min(9.9, prev + 0.004 + random() * 0.02);
+    const sol = Math.abs(target - prev);
+    trades.push({ side: target >= prev ? 'buy' : 'sell', sol, tokens: tokensBetween(prev, target), time: Math.round(times[i]), sample: true });
+    prev = target;
+  }
+  return trades.reverse();
 }
 
 /** Stage helpers shared by cards, filters and the detail page. */
