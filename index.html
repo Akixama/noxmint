@@ -106,7 +106,9 @@
               <label class="search"><span class="sr-only">Search launches</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg><input id="market-search" type="search" placeholder="Name, ticker or mint" autocomplete="off" /></label>
               <select class="select" id="market-sort" aria-label="Sort launches">
                 <option value="newest">Newest</option>
-                <option value="raised">Most raised</option>
+                <option value="mcap">Market cap</option>
+                <option value="volume">Volume</option>
+                <option value="active">Last trade</option>
                 <option value="progress">Closest to graduation</option>
                 <option value="trades">Most trades</option>
               </select>
@@ -116,7 +118,9 @@
                 <button type="button" class="active" data-filter="all" aria-pressed="true">All <span data-filter-count="all">0</span></button>
                 <button type="button" data-filter="new" aria-pressed="false">New <span data-filter-count="new">0</span></button>
                 <button type="button" data-filter="live" aria-pressed="false">On the curve <span data-filter-count="live">0</span></button>
+                <button type="button" data-filter="soon" aria-pressed="false">About to graduate <span data-filter-count="soon">0</span></button>
                 <button type="button" data-filter="graduated" aria-pressed="false">Graduated <span data-filter-count="graduated">0</span></button>
+                <button type="button" data-filter="watch" aria-pressed="false">Watchlist <span data-filter-count="watch">0</span></button>
               </div>
               <span class="total" id="market-source" aria-live="polite">Reading devnet</span>
             </div>
@@ -133,7 +137,7 @@
             <div class="tk-head">
               <div id="token-art"></div>
               <div class="tk-id">
-                <div class="tk-title"><h1 class="token-name" id="trade-title">Token</h1><span class="tk-sym" id="tk-symbol"></span></div>
+                <div class="tk-title"><h1 class="token-name" id="trade-title">Token</h1><span class="tk-sym" id="tk-symbol"></span><button type="button" class="star" id="tk-star" aria-pressed="false" aria-label="Add to watchlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button></div>
                 <div class="token-meta" id="token-meta"></div>
               </div>
               <div class="token-links" id="token-links"></div>
@@ -171,25 +175,33 @@
             <div class="chart-foot"><span id="chart-caption"></span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Chart: TradingView Lightweight Charts™</a></div>
 
             <div class="tk-stats">
+              <div><span>24h volume</span><strong id="stat-vol24">—</strong><small id="stat-vol24-sub"></small></div>
+              <div><span>Holders</span><strong id="stat-holders">—</strong><small id="stat-holders-sub"></small></div>
+              <div><span>All-time high</span><strong id="stat-ath">—</strong><small id="stat-ath-sub">market cap</small></div>
+              <div><span>Bonding curve</span><strong id="stat-raised">—</strong><div class="tk-bar"><i id="stat-bar"></i></div><small id="stat-raised-sub"></small></div>
               <div><span>Last trade</span><strong id="stat-last">—</strong><small id="stat-last-sub"></small></div>
-              <div><span>Volume</span><strong id="trade-stat-volume">—</strong><small id="stat-volume-sub"></small></div>
-              <div><span>Trades</span><strong id="trade-stat-swaps">—</strong><small id="stat-swaps-sub"></small></div>
-              <div><span>Bonding curve</span><strong id="stat-raised">—</strong><div class="tk-bar"><i id="stat-bar"></i></div></div>
-              <div><span>Trading fee</span><strong id="stat-fee">—</strong><small id="stat-fee-sub"></small></div>
             </div>
 
             <p class="token-desc" id="token-desc"></p>
 
             <div class="tabs" role="tablist">
               <button type="button" role="tab" class="active" data-tab="trades" aria-selected="true">Trades <span id="tab-trades-count">0</span></button>
+              <button type="button" role="tab" data-tab="holders" aria-selected="false">Holders <span id="tab-holders-count"></span></button>
               <button type="button" role="tab" data-tab="curve" aria-selected="false">Bonding curve</button>
               <button type="button" role="tab" data-tab="rules" aria-selected="false">Launch rules</button>
             </div>
             <div data-tab-panel="trades">
               <div class="table-scroll">
-                <table class="trade-table"><thead><tr><th>Type</th><th>Price</th><th>Amount</th><th>Tokens</th><th>Value</th><th>Tx</th><th>Time</th></tr></thead><tbody id="trade-history-list"></tbody></table>
+                <table class="trade-table"><thead><tr><th>Type</th><th>Price</th><th>Amount</th><th>Tokens</th><th>Value</th><th>Trader</th><th>Time</th></tr></thead><tbody id="trade-history-list"></tbody></table>
               </div>
               <p class="status-line" id="trade-history-status"></p>
+            </div>
+            <div data-tab-panel="holders" hidden>
+              <p class="holders-sum" id="holders-sum"></p>
+              <div class="table-scroll">
+                <table class="trade-table holders-table"><thead><tr><th>#</th><th>Holder</th><th>Share</th><th>Amount</th></tr></thead><tbody id="holders-list"></tbody></table>
+              </div>
+              <p class="status-line" id="holders-status"></p>
             </div>
             <div data-tab-panel="curve" hidden>
               <svg class="curve-chart" id="curve-chart" viewBox="0 0 640 260" role="img" aria-label="Bonding curve progress"></svg>
@@ -199,6 +211,8 @@
               <div class="rules" style="padding-top: 8px">
                 <div><span>Mint</span><strong id="proof-mint">—</strong></div>
                 <div><span>Creator</span><strong id="proof-creator">—</strong></div>
+                <div><span>Created</span><strong class="plain" id="proof-created">—</strong></div>
+                <div><span>Links</span><strong class="plain" id="proof-links">—</strong></div>
                 <div><span>Curve config</span><strong id="proof-config">—</strong></div>
                 <div><span>Trading fee</span><strong class="plain" id="proof-fee">—</strong></div>
                 <div><span>Supply</span><strong class="plain">1,000,000,000 fixed · mint authority revoked</strong></div>
@@ -243,6 +257,18 @@
               <span id="trade-stage" hidden></span>
             </form>
 
+            <div class="panel tk-side">
+              <div class="panel-head"><strong>Stats</strong><small id="side-stats-note"></small></div>
+              <div class="panel-body"><div class="chg-grid" id="chg-grid"></div><div class="kv" id="side-flow"></div></div>
+            </div>
+            <div class="panel tk-side">
+              <div class="panel-head"><strong>Audit</strong><small id="side-audit-note">From on-chain balances</small></div>
+              <div class="panel-body kv" id="side-audit"></div>
+            </div>
+            <div class="panel tk-side">
+              <div class="panel-head"><strong>Pool</strong><small id="side-pool-note"></small></div>
+              <div class="panel-body kv" id="side-pool"></div>
+            </div>
           </aside>
         </section>
       </div>
@@ -285,6 +311,7 @@
                 <div class="field-grid">
                   <label class="field">Website<input id="token-website" name="website" type="url" placeholder="https://yourproject.xyz" /></label>
                   <label class="field">X<input id="token-x" name="twitter" type="url" placeholder="https://x.com/yourproject" /></label>
+                  <label class="field">Telegram<input id="token-telegram" name="telegram" type="url" placeholder="https://t.me/yourproject" /></label>
                 </div>
               </div>
               <div class="form-section">
@@ -296,6 +323,14 @@
                   <label><input type="radio" name="fee" value="4" /><span><b>4%</b><small>More to you per trade</small></span></label>
                 </div>
               </div>
+              <div class="form-section">
+                <h3><span>04</span>Buy first <span>optional</span></h3>
+                <p class="form-hint">Your buy goes into the launch transaction itself, so you get the starting price before anyone else can trade.</p>
+                <div class="devbuy">
+                  <div class="swap-box"><div class="swap-row"><input id="dev-buy" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="SOL to buy at launch" /><span class="swap-unit">SOL</span></div>
+                  <div class="swap-foot"><span id="dev-buy-est">No first buy</span><div class="swap-presets" id="dev-buy-presets"><button type="button" data-dev="0">None</button><button type="button" data-dev="0.5">0.5</button><button type="button" data-dev="1">1</button><button type="button" data-dev="2">2</button><button type="button" data-dev="5">5</button></div></div></div>
+                </div>
+              </div>
               <div class="form-foot">
                 <p id="form-error" class="form-error" role="alert" hidden></p>
                 <button class="button button-primary" type="submit">Preview launch <span class="arrow" aria-hidden="true">↗</span></button>
@@ -304,7 +339,7 @@
               <details class="panel devnet-step" id="launch-step">
                 <summary>Launch on devnet <span>Wallet step</span></summary>
                 <div>
-                  <p>Your wallet signs twice: a message to host the picture and metadata, then the launch transaction itself.</p>
+                  <p>Your wallet signs twice: a message to host the picture and metadata, then the launch transaction itself, including your first buy if you set one.</p>
                   <details><summary>I already host my metadata JSON</summary><label class="field" style="margin-top: 12px">Metadata URL<input type="url" id="metadata-uri" placeholder="https://yourproject.xyz/token.json" /></label></details>
                   <button class="button button-primary" id="deploy-button" type="button" disabled>Host metadata and launch <span class="arrow" aria-hidden="true">↗</span></button>
                   <p id="deploy-status" class="status-line" role="status">Checking devnet launch configs…</p>
@@ -316,9 +351,9 @@
               <div class="preview-body">
                 <div class="card-title"><strong id="receipt-name">Your token</strong><span id="receipt-symbol">$TICKER</span></div>
                 <p id="receipt-description">Add a name and a description to see it take shape.</p>
-                <div class="card-figure"><strong class="num">0 SOL</strong><span>raised of 10</span></div>
-                <div class="progress" style="--p: 0"><i></i></div>
-                <div class="card-stats"><div><span>Supply</span><b>1B</b></div><div><span>Your share</span><b>80%</b></div><div><span>Liquidity</span><b>Locked</b></div></div>
+                <div class="card-figure"><strong class="num" id="receipt-raised">0 SOL</strong><span>raised of 85</span></div>
+                <div class="progress" id="receipt-progress" style="--p: 0"><i></i></div>
+                <div class="card-stats"><div><span>Supply</span><b>1B</b></div><div><span>Your fee share</span><b>80%</b></div><div><span>Liquidity</span><b>Locked</b></div></div>
                 <small class="faint" id="receipt-footer">The preview updates as you type</small>
               </div>
             </aside>
@@ -384,6 +419,14 @@
               <div class="panel-head"><strong>Private activity</strong><small>Decrypted in this browser</small></div>
               <div class="panel-body"><div class="priv-activity" id="priv-activity"></div></div>
             </div>
+          </div>
+          <div class="section port-section" id="port-holdings-wrap">
+            <div class="section-head"><div><h2 class="h2xl" style="font-size: clamp(32px, 4vw, 48px)">Your tokens.</h2></div><small class="faint" id="port-holdings-note"></small></div>
+            <div class="panel"><div class="panel-body"><div class="table-scroll"><table class="trade-table port-table"><thead><tr><th>Token</th><th>Held</th><th>Value</th><th>Market cap</th><th>Progress</th></tr></thead><tbody id="port-holdings"></tbody></table></div><p class="status-line" id="port-holdings-status">Connect a wallet to see the Noxmint tokens it holds.</p></div></div>
+          </div>
+          <div class="section port-section" id="port-fees-wrap">
+            <div class="section-head"><div><h2 class="h2xl" style="font-size: clamp(32px, 4vw, 48px)">Creator fees.</h2><p class="priv-lede">80% of each launch's trading fee, after Meteora's cut, accrues to its creator. Claim it any time.</p></div></div>
+            <div class="panel"><div class="panel-body"><div class="table-scroll"><table class="trade-table port-table"><thead><tr><th>Token</th><th>Unclaimed</th><th>Claimed so far</th><th></th></tr></thead><tbody id="port-fees"></tbody></table></div><p class="status-line" id="port-fees-status">Connect the wallet you launched with.</p></div></div>
           </div>
           <div class="section" style="padding-top: 80px">
             <div class="section-head"><div><h2 class="h2xl" style="font-size: clamp(32px, 4vw, 48px)">Your launches.</h2></div></div>

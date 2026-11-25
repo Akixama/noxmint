@@ -2,8 +2,8 @@ import { Buffer } from 'buffer';
 import type { TradeQuote } from './trade';
 import { mountHero } from './ui/hero';
 import { mountDiscoverScene, mountHowScene, mountLaunchScene, mountPortfolioScene } from './ui/scenes';
-import { ago, amount, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonPath, short, tiny, tokenHue, toast, usd } from './ui/kit';
-import { SUPPLY, curveBuy, curveMcap, curveSell, graduationSol, isNew, raisedSol, sampleDataOn, sampleLaunches, type CurveId, type Launch, type Trade } from './ui/data';
+import { ago, amount, hashSeed, rng, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonPath, short, tiny, tokenHue, toast, usd } from './ui/kit';
+import { SUPPLY, curveBuy, curveMcap, curveSell, fakeAddress, graduationSol, isNew, migrationTokens, tokensSold, raisedSol, sampleDataOn, sampleLaunches, type CurveId, type Launch, type Trade } from './ui/data';
 import type { ChartMode, ChartStyle, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 import { enhanceSelect } from './ui/select';
@@ -13,7 +13,7 @@ import { enhanceSelect } from './ui/select';
 
 type Fee = 2 | 3 | 4;
 type ConfigFile = { network: 'devnet'; creatorFeeShare: 80; curve?: CurveId; configs: Record<string, string>; earlyConfigs?: Record<string, string>; legacyConfigs?: Record<string, string> };
-type ChainPool = { mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; curve?: CurveId; progress: number; migrated: boolean };
+type ChainPool = { mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; curve?: CurveId; progress: number; migrated: boolean; uri?: string };
 type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolumeLamports: string; complete: boolean; recentTrades: Array<{ signature: string; side: 'buy' | 'sell'; baseAmountRaw: string; quoteAmountLamports: string; blockTime?: number }> };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -26,7 +26,14 @@ let indexedAt = '';
 let indexedPools = new Map<string, IndexedPool>();
 let samples = sampleLaunches();
 let marketState: 'loading' | 'ready' | 'error' = 'loading';
-let marketFilter: 'all' | 'new' | 'live' | 'graduated' = 'all';
+let marketFilter: 'all' | 'new' | 'live' | 'soon' | 'graduated' | 'watch' = 'all';
+/** Watchlist is a per-browser convenience, so it lives in localStorage. */
+const watchlist = new Set<string>((() => { try { return JSON.parse(localStorage.getItem('noxmint:watch') || '[]') as string[]; } catch { return []; } })());
+function toggleWatch(mint: string) {
+  if (watchlist.has(mint)) watchlist.delete(mint); else watchlist.add(mint);
+  try { localStorage.setItem('noxmint:watch', JSON.stringify([...watchlist])); } catch { /* storage unavailable */ }
+}
+const aboutToGraduate = (l: Launch) => !l.migrated && l.progress >= 0.7;
 let selected: Launch | null = null;
 let acceptedQuote: TradeQuote | null = null;
 let quoteRequest = 0;
@@ -39,8 +46,40 @@ let solUsd: number | null = null;
 let chartTf = 0; // 0 picks a timeframe that fits the token's history
 let priceChart: PriceChart | null = null;
 let chartModule: Promise<typeof import('./ui/chart')> | null = null;
+type LiveModule = typeof import('./live');
+type Holders = Awaited<ReturnType<LiveModule['loadHolders']>>;
+/** Live devnet reads for real launches, keyed by mint: pool state, latest swaps and holders. */
+const live = new Map<string, { pool?: import('./live').LivePool; trades: Trade[]; holders?: Holders; at: number }>();
+let liveTimer = 0;
+let liveMint = '';
+let walletBalances: { mint: string; sol: number; tokens: number } | null = null;
 
 // ---------- Data ----------
+
+type TokenMeta = { image?: string; description?: string; website?: string; twitter?: string; telegram?: string };
+const metaCache = new Map<string, TokenMeta | 'loading' | 'failed'>();
+const https = (v: unknown) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]{3,300}$/.test(v) ? v : undefined);
+/** The token's own metadata JSON (image, description, links), fetched once per URI. */
+function tokenMeta(uri?: string): TokenMeta | undefined {
+  if (!https(uri)) return undefined;
+  const hit = metaCache.get(uri!);
+  if (hit === undefined) {
+    metaCache.set(uri!, 'loading');
+    fetch(uri!, { signal: AbortSignal.timeout(8000) }).then((r) => r.json()).then((j: Record<string, unknown>) => {
+      const ext = (j.extensions && typeof j.extensions === 'object' ? j.extensions : {}) as Record<string, unknown>;
+      metaCache.set(uri!, {
+        image: https(j.image),
+        description: typeof j.description === 'string' ? j.description.slice(0, 500) : undefined,
+        website: https(ext.website) || https(j.external_url) || https(j.website),
+        twitter: https(ext.twitter) || https(j.twitter),
+        telegram: https(ext.telegram) || https(j.telegram),
+      });
+      render();
+    }).catch(() => metaCache.set(uri!, 'failed'));
+    return undefined;
+  }
+  return typeof hit === 'object' ? hit : undefined;
+}
 
 function realLaunches(): Launch[] {
   return chainPools.map((pool) => {
@@ -48,18 +87,30 @@ function realLaunches(): Launch[] {
     const trades: Trade[] = indexed && indexed.mint === pool.mint
       ? indexed.recentTrades.map((t) => ({ side: t.side, tokens: Number(t.baseAmountRaw) / 1e6, sol: Number(t.quoteAmountLamports) / 1e9, time: t.blockTime ? t.blockTime * 1000 : undefined, signature: t.signature, sample: false }))
       : [];
-    const times = trades.map((t) => t.time).filter((t): t is number => !!t);
+    const fresh = live.get(pool.mint);
+    const known = new Set(trades.map((t) => t.signature));
+    const extra = (fresh?.trades || []).filter((t) => !known.has(t.signature));
+    // A live copy of a swap carries the trader, so it replaces the index copy.
+    const liveBySig = new Map((fresh?.trades || []).map((t) => [t.signature, t]));
+    const merged = [...extra, ...trades.map((t) => liveBySig.get(t.signature) ?? t)].sort((a, b) => (b.time || 0) - (a.time || 0));
+    const times = merged.map((t) => t.time).filter((t): t is number => !!t);
+    const curve = curveFor(pool.config);
+    const meta = tokenMeta(pool.uri);
+    const progress = fresh?.pool && !fresh.pool.migrated ? Math.min(1, fresh.pool.quoteReserveSol / graduationSol(curve)) : pool.progress;
     return {
       ...pool,
-      curve: curveFor(pool.config),
+      curve,
+      progress,
+      migrated: fresh?.pool ? fresh.pool.migrated || pool.migrated : pool.migrated,
       sample: false,
-      indexed: !!indexed,
-      trades,
+      indexed: !!indexed || !!fresh,
+      trades: merged,
       createdAt: times.length ? Math.min(...times) : undefined,
-      volumeSol: indexed ? Number(indexed.quoteVolumeLamports) / 1e9 : undefined,
-      tradeCount: indexed?.tradeCount,
-      image: pool.mint === NOXTEST_MINT ? '/devnet-test/mark.svg' : undefined,
-      description: pool.mint === NOXTEST_MINT
+      volumeSol: indexed || extra.length ? (indexed ? Number(indexed.quoteVolumeLamports) / 1e9 : 0) + extra.reduce((s, t) => s + t.sol, 0) : undefined,
+      tradeCount: indexed || extra.length ? (indexed?.tradeCount ?? 0) + extra.length : undefined,
+      image: pool.mint === NOXTEST_MINT ? '/devnet-test/mark.svg' : meta?.image,
+      links: meta ? { website: meta.website, twitter: meta.twitter, telegram: meta.telegram } : undefined,
+      description: meta?.description ? meta.description : pool.mint === NOXTEST_MINT
         ? "Noxmint's first devnet launch. It ran the whole path: launch, buys and sells, fee claims and graduation."
         : `Launched on Noxmint devnet with a fixed ${pool.fee}% trading fee.`,
     };
@@ -115,6 +166,7 @@ function card(l: Launch, index: number) {
     <div class="lc-foot">
       ${last ? `<span class="lc-last"><i class="${last.side}"></i>${last.side === 'buy' ? 'Bought' : 'Sold'} ${money(last.sol)} · ${ago(last.time!)}</span>` : '<span class="lc-last faint">Waiting for the first trade</span>'}
     </div>
+    <button type="button" class="star lc-star" data-watch="${l.mint}" aria-pressed="${watchlist.has(l.mint)}" aria-label="${watchlist.has(l.mint) ? 'Remove from' : 'Add to'} watchlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>
     <a class="card-link" href="#/token/${encodeURIComponent(l.mint)}" aria-label="${escapeHtml(l.name)}${l.sample ? ' (sample)' : ''}"></a>`;
   return el;
 }
@@ -123,6 +175,9 @@ function sortLaunches(list: Launch[], order: string) {
   const by = {
     newest: (a: Launch, b: Launch) => (b.createdAt || 0) - (a.createdAt || 0),
     raised: (a: Launch, b: Launch) => raisedSol(b) - raisedSol(a),
+    mcap: (a: Launch, b: Launch) => spotMcap(b) - spotMcap(a),
+    volume: (a: Launch, b: Launch) => (b.volumeSol || 0) - (a.volumeSol || 0),
+    active: (a: Launch, b: Launch) => (b.trades[0]?.time || 0) - (a.trades[0]?.time || 0),
     progress: (a: Launch, b: Launch) => (b.migrated ? -1 : b.progress) - (a.migrated ? -1 : a.progress),
     trades: (a: Launch, b: Launch) => (b.tradeCount || 0) - (a.tradeCount || 0),
   }[order] || (() => 0);
@@ -167,7 +222,7 @@ function renderStrip() {
 function renderDiscover() {
   const all = allLaunches();
   const now = Date.now();
-  const counts = { all: all.length, new: all.filter((l) => isNew(l, now)).length, live: all.filter((l) => !l.migrated).length, graduated: all.filter((l) => l.migrated).length };
+  const counts = { all: all.length, new: all.filter((l) => isNew(l, now)).length, live: all.filter((l) => !l.migrated).length, soon: all.filter(aboutToGraduate).length, graduated: all.filter((l) => l.migrated).length, watch: all.filter((l) => watchlist.has(l.mint)).length };
   for (const [key, value] of Object.entries(counts)) document.querySelector(`[data-filter-count="${key}"]`)!.textContent = String(value);
   countUp($('disc-live'), counts.live, (n) => String(Math.round(n)));
   countUp($('disc-grad'), counts.graduated, (n) => String(Math.round(n)));
@@ -177,6 +232,8 @@ function renderDiscover() {
     if (marketFilter === 'new' && !isNew(l, now)) return false;
     if (marketFilter === 'live' && l.migrated) return false;
     if (marketFilter === 'graduated' && !l.migrated) return false;
+    if (marketFilter === 'soon' && !aboutToGraduate(l)) return false;
+    if (marketFilter === 'watch' && !watchlist.has(l.mint)) return false;
     return !query || [l.name, l.symbol, l.mint].some((v) => v.toLowerCase().includes(query));
   }), $<HTMLSelectElement>('market-sort').value);
   $('market-grid').replaceChildren(...shown.map(card));
@@ -273,7 +330,10 @@ function renderSwapEstimate() {
   $('trade-unit').textContent = side === 'buy' ? 'SOL' : l.symbol;
   $('trade-receive-unit').textContent = side === 'buy' ? l.symbol : 'SOL';
   $('trade-fee').textContent = `${l.fee}% · ${l.creatorFeeShare}% to creator`;
-  $('trade-presets').innerHTML = (side === 'buy' ? ['0.1', '0.5', '1', '2'] : ['100K', '1M', '10M']).map((p) => `<button type="button" data-preset="${p}">${p}</button>`).join('');
+  const bal = walletBalances && walletBalances.mint === l.mint ? walletBalances : null;
+  $('trade-balance').textContent = bal ? `Balance ${side === 'buy' ? `${fmt(bal.sol, 3)} SOL` : `${amount(bal.tokens)} ${l.symbol}`}` : '';
+  const presets = side === 'buy' ? ['0.1', '0.5', '1', '5'] : bal && bal.tokens > 0 ? ['25%', '50%', '75%', '100%'] : ['100K', '1M', '10M'];
+  $('trade-presets').innerHTML = presets.map((p) => `<button type="button" data-preset="${p}">${p}</button>`).join('');
   const priceSol = curveMcap(raised, l.curve) / SUPPLY;
   const ok = raw !== '' && Number.isFinite(value) && value > 0;
   const solIn = side === 'buy' ? value : value * priceSol;
@@ -307,6 +367,64 @@ function updateSwapButton() {
   quoteButton.hidden = !l || l.sample || l.migrated || !configs;
 }
 
+/** Price at a moment, from the last trade at or before it (or the first trade after launch). */
+function statsFor(l: Launch) {
+  const asc = [...l.trades].filter((t) => t.time && t.tokens > 0).sort((a, b) => a.time! - b.time!);
+  const now = Date.now();
+  const spot = spotMcap(l) / SUPPLY;
+  const priceAt = (ts: number) => { let p: number | null = null; for (const t of asc) { if (t.time! > ts) break; p = t.sol / t.tokens; } return p ?? (asc[0] ? asc[0].sol / asc[0].tokens : null); };
+  const windows = [['5m', 300_000], ['1h', 3_600_000], ['6h', 21_600_000], ['24h', 86_400_000]] as const;
+  const changes = windows.map(([label, ms]) => { const base = priceAt(now - ms); return { label, pct: base ? (spot / base - 1) * 100 : null }; });
+  const day = asc.filter((t) => t.time! >= now - 86_400_000);
+  const buys = day.filter((t) => t.side === 'buy'), sells = day.filter((t) => t.side === 'sell');
+  const sum = (list: Trade[]) => list.reduce((s, t) => s + t.sol, 0);
+  const ath = Math.max(spot, ...asc.map((t) => t.sol / t.tokens)) * SUPPLY;
+  return { changes, buys: buys.length, sells: sells.length, buyVol: sum(buys), sellVol: sum(sells), vol24: sum(day), ath };
+}
+
+/** Deterministic holders for sample launches, so the tab shows what a real one looks like. */
+function sampleHolders(l: Launch): Holders {
+  const random = rng(hashSeed(`holders-${l.mint}`));
+  const sold = tokensSold(raisedSol(l), l.curve);
+  const count = l.progress === 0 ? 1 : Math.round(12 + l.progress * 380 + random() * 60);
+  const weights = Array.from({ length: Math.min(19, Math.max(0, count - 1)) }, (_, i) => Math.pow(0.78, i) * (0.6 + random() * 0.8));
+  const total = weights.reduce((a, b) => a + b, 0) / 0.62 || 1;
+  const owners = weights.map(() => fakeAddress(random));
+  const holders: Holders['holders'] = l.migrated ? [] : [{ owner: 'curve', tokenAccount: 'curve', amount: SUPPLY - sold, pct: ((SUPPLY - sold) / SUPPLY) * 100, label: 'curve' }];
+  weights.forEach((w, i) => { const amount = (sold * w) / total; holders.push({ owner: owners[i], tokenAccount: owners[i], amount, pct: (amount / SUPPLY) * 100, label: i === 2 ? 'private' : i === 4 ? 'creator' : undefined }); });
+  holders.sort((a, b) => b.amount - a.amount);
+  return { holders, count, privateAmount: holders.find((h) => h.label === 'private')?.amount ?? 0, ringsVault: '' };
+}
+
+async function refreshLive(mint: string) {
+  const l = findLaunch(mint);
+  if (!l || l.sample) return;
+  const mod: LiveModule = await import('./live');
+  const entry = live.get(mint) || { trades: [], at: 0 };
+  try {
+    const { pool, trades } = await mod.loadLive(rpcUrl, l.pool, l.mint);
+    entry.pool = pool;
+    entry.trades = trades;
+  } catch { /* keep the last good read */ }
+  try { entry.holders = await mod.loadHolders(rpcUrl, l.mint, { baseVault: entry.pool?.baseVault, creator: l.creator, viewer: connectedWallet || undefined }); } catch { /* holders are optional */ }
+  try { if (connectedWallet) walletBalances = { mint, ...(await mod.loadWalletBalances(rpcUrl, connectedWallet, mint)) }; } catch { /* balances are optional */ }
+  entry.at = Date.now();
+  live.set(mint, entry);
+  if (selected?.mint === mint && currentPage.startsWith('token/')) renderToken(mint);
+}
+
+function watchLive(mint: string) {
+  if (liveMint === mint) return;
+  liveMint = mint;
+  clearInterval(liveTimer);
+  walletBalances = null;
+  void refreshLive(mint);
+  liveTimer = window.setInterval(() => {
+    if (!currentPage.startsWith('token/') || selected?.mint !== mint || document.hidden) return;
+    void refreshLive(mint);
+  }, 20_000);
+}
+
 function renderToken(mint: string) {
   const l = findLaunch(mint);
   if (!l) {
@@ -317,10 +435,13 @@ function renderToken(mint: string) {
   }
   if (selected?.mint !== l.mint) { clearTradeQuote(); $<HTMLInputElement>('trade-amount').value = ''; }
   selected = l;
+  if (!l.sample) watchLive(l.mint);
   document.title = `${l.name} ($${l.symbol}) · Noxmint`;
   $('token-art').innerHTML = artSquare(l.mint, l.image);
   $('trade-title').textContent = l.name;
-  $('tk-symbol').textContent = `$${l.symbol}`;
+  $('tk-symbol').textContent = `${l.symbol}`;
+  $('tk-star').setAttribute('aria-pressed', String(watchlist.has(l.mint)));
+  $('tk-star').setAttribute('aria-label', watchlist.has(l.mint) ? 'Remove from watchlist' : 'Add to watchlist');
   const meta = $('token-meta');
   meta.replaceChildren(statusBadge(l));
   if (l.sample) meta.append(badge('sample', 'Sample'));
@@ -334,7 +455,8 @@ function renderToken(mint: string) {
   }
   if (l.createdAt) { const age = document.createElement('span'); age.textContent = `launched ${ago(l.createdAt)}`; meta.append(age); }
   $('token-desc').textContent = l.description;
-  $('token-links').innerHTML = l.sample ? '' : `<a class="button button-quiet button-small" href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan <span class="arrow">↗</span></a>`;
+  const linkButtons = ([['Website', l.links?.website], ['X', l.links?.twitter], ['Telegram', l.links?.telegram]] as Array<[string, string | undefined]>).filter(([, u]) => u).map(([label, u]) => `<a class="button button-quiet button-small" href="${escapeHtml(u!)}" target="_blank" rel="noopener noreferrer nofollow">${label} <span class="arrow">↗</span></a>`).join('');
+  $('token-links').innerHTML = l.sample ? '' : `${linkButtons}<a class="button button-quiet button-small" href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan <span class="arrow">↗</span></a>`;
   const sampleNote = $('token-sample');
   sampleNote.hidden = !l.sample;
   sampleNote.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg><span>This is a sample launch. Its numbers and trades are made up and it can\'t be traded.</span>';
@@ -359,16 +481,21 @@ function renderToken(mint: string) {
   const Q = graduationSol(l.curve);
   const buys = l.trades.filter((t) => t.side === 'buy').length;
   const lastTrade = [...l.trades].filter((t) => t.time).sort((a, b) => b.time! - a.time!)[0];
+  const st = statsFor(l);
+  const fresh = live.get(l.mint);
+  const holders = l.sample ? sampleHolders(l) : fresh?.holders;
+  const Qg = graduationSol(l.curve);
   $('stat-last').textContent = lastTrade ? `${lastTrade.side === 'buy' ? 'Buy' : 'Sell'} ${money(lastTrade.sol)}` : '—';
   $('stat-last-sub').textContent = lastTrade ? ago(lastTrade.time!) : 'no trades yet';
-  $('trade-stat-volume').textContent = l.volumeSol !== undefined ? money(l.volumeSol) : '—';
-  $('stat-volume-sub').textContent = l.volumeSol !== undefined ? moneyAlt(l.volumeSol) : '';
-  $('trade-stat-swaps').textContent = l.tradeCount !== undefined ? String(l.tradeCount) : '—';
-  $('stat-swaps-sub').textContent = l.trades.length ? `${buys} buys · ${l.trades.length - buys} sells${l.tradeCount && l.tradeCount > l.trades.length ? ` in last ${l.trades.length}` : ''}` : '';
-  $('stat-raised').textContent = l.migrated ? 'Complete' : `${Math.round(l.progress * 100)}%`;
+  $('stat-vol24').textContent = money(st.vol24);
+  $('stat-vol24-sub').textContent = `${st.buys} buys · ${st.sells} sells`;
+  $('stat-holders').textContent = holders?.count != null ? holders.count.toLocaleString('en-US') : '—';
+  const top10 = holders ? holders.holders.filter((h) => h.label !== 'curve' && h.label !== 'private' && h.label !== 'amm').slice(0, 10).reduce((s, h) => s + h.pct, 0) : null;
+  $('stat-holders-sub').textContent = top10 !== null ? `top 10 hold ${top10.toFixed(1)}%` : l.sample ? '' : 'reading devnet…';
+  $('stat-ath').textContent = money(st.ath);
+  $('stat-raised').textContent = l.migrated ? 'Graduated' : `${Math.round(l.progress * 100)}%`;
   $('stat-bar').style.width = `${Math.round((l.migrated ? 1 : l.progress) * 100)}%`;
-  $('stat-fee').textContent = `${l.fee}% each way`;
-  $('stat-fee-sub').textContent = `${l.creatorFeeShare}% to the creator`;
+  $('stat-raised-sub').textContent = l.migrated ? 'on Meteora DAMM v2' : `${fmt(raisedSol(l), 1)} of ${Qg} SOL`;
 
   // Bonding curve tab
   $('curve-chart').innerHTML = curveChart(l);
@@ -385,10 +512,13 @@ function renderToken(mint: string) {
     const p = t.tokens > 0 ? t.sol / t.tokens : 0;
     const buy = t.side === 'buy';
     tr.className = buy ? 'buy' : 'sell';
-    tr.innerHTML = `<td><span class="side ${t.side}">${buy ? 'Buy' : 'Sell'}</span></td><td class="mono">${showUsd() ? usd(p * solUsd!) : tiny(p)}</td><td>${fmt(t.sol, 3)} <span class="faint">SOL</span></td><td class="${t.side}">${buy ? '+' : '−'}${amount(t.tokens)} <span class="faint">${escapeHtml(l.symbol)}</span></td><td>${solUsd ? usd(t.sol * solUsd) : '—'}</td><td>${tx}</td><td class="faint">${t.time ? ago(t.time).replace(' ago', '') : '—'}</td>`;
+    const tag = t.trader && t.trader === l.creator ? ' <span class="who">dev</span>' : t.trader && t.trader === connectedWallet ? ' <span class="who">you</span>' : '';
+    const trader = t.trader ? (t.sample ? `<span class="mono faint">${short(t.trader)}</span>` : `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(t.trader)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(t.trader)}</a>${tag}`) : '<span class="faint">—</span>';
+    const when = t.time ? ago(t.time).replace(' ago', '') : '—';
+    tr.innerHTML = `<td><span class="side ${t.side}">${buy ? 'Buy' : 'Sell'}</span></td><td class="mono">${showUsd() ? usd(p * solUsd!) : tiny(p)}</td><td>${fmt(t.sol, 3)} <span class="faint">SOL</span></td><td class="${t.side}">${buy ? '+' : '−'}${amount(t.tokens)} <span class="faint">${escapeHtml(l.symbol)}</span></td><td>${solUsd ? usd(t.sol * solUsd) : '—'}</td><td>${trader}</td><td>${t.sample || !t.signature ? `<span class="faint">${when}</span>` : `<a class="faint" href="https://solscan.io/tx/${encodeURIComponent(t.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer" title="View transaction">${when} ↗</a>`}</td>`;
     return tr;
   }));
-  $('trade-history-status').textContent = l.sample ? '' : !l.indexed ? 'Trades appear once the devnet index picks this pool up.' : indexedAt ? `From the devnet index, updated ${ago(Date.parse(indexedAt))}.` : '';
+  $('trade-history-status').textContent = l.sample ? '' : fresh?.at ? `Live from devnet, refreshed ${ago(fresh.at)}. Older trades come from the daily index.` : 'Reading the latest trades from devnet…';
   if (!l.trades.length && l.indexed) $('trade-history-status').textContent = 'No trades yet. Be the first.';
 
   // Rules
@@ -398,6 +528,48 @@ function renderToken(mint: string) {
   $('proof-fee').textContent = `${l.fee}% fixed · ${l.creatorFeeShare}% creator / ${100 - l.creatorFeeShare}% Noxmint after Meteora's cut`;
   $('proof-progress').textContent = l.migrated ? 'Reached · migrated to DAMM v2' : `${Math.round(l.progress * 100)}% of the ${graduationSol(l.curve)} SOL threshold`;
 
+  // Holders
+  $('tab-holders-count').textContent = holders?.count != null ? holders.count.toLocaleString('en-US') : '';
+  const labels: Record<string, string> = { curve: 'Bonding curve', amm: 'Meteora DAMM v2 pool', private: 'Privacy Rings · encrypted holders', creator: 'Creator', you: 'You' };
+  $('holders-list').innerHTML = holders ? holders.holders.map((h, i) => {
+    const who = h.label === 'curve' || h.label === 'private' || h.label === 'amm' ? `<b>${labels[h.label]}</b>` : l.sample ? `<span class="mono">${short(h.owner)}</span>` : `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(h.owner)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(h.owner)}</a>`;
+    const chip = h.label === 'creator' || h.label === 'you' ? ` <span class="who">${labels[h.label]}</span>` : '';
+    return `<tr class="${h.label || ''}"><td class="faint">${i + 1}</td><td>${who}${chip}</td><td><span class="share"><i style="width:${Math.min(100, h.pct)}%"></i></span>${h.pct.toFixed(2)}%</td><td>${amount(h.amount)}</td></tr>`;
+  }).join('') : '';
+  const privPct = holders ? (holders.privateAmount / SUPPLY) * 100 : 0;
+  $('holders-sum').innerHTML = holders ? `${holders.count != null ? `<b>${holders.count.toLocaleString('en-US')}</b> holders · ` : ''}top 10 hold <b>${(top10 ?? 0).toFixed(1)}%</b>${privPct > 0 ? ` · <b>${privPct < 0.01 ? '<0.01' : privPct.toFixed(2)}%</b> held privately in Privacy Rings, where amounts and owners are encrypted` : ''}` : '';
+  $('holders-status').textContent = l.sample ? 'Sample holders.' : holders ? `Top 20 token accounts on devnet${fresh?.at ? `, refreshed ${ago(fresh.at)}` : ''}.` : 'Reading holders from devnet…';
+
+  // About rows
+  $('proof-created').textContent = l.createdAt ? new Date(l.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  $('proof-links').innerHTML = l.sample ? 'Sample' : `<a href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan ↗</a>`;
+
+  // Side panels
+  $('chg-grid').innerHTML = st.changes.map((c) => `<div><span>${c.label}</span><b class="${c.pct === null ? '' : c.pct >= 0 ? 'up' : 'down'}">${c.pct === null ? '—' : `${c.pct >= 0 ? '+' : ''}${c.pct.toFixed(1)}%`}</b></div>`).join('');
+  const kv = (rows: Array<[string, string]>) => rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+  $('side-flow').innerHTML = kv([['24h buys', `${st.buys} · ${money(st.buyVol)}`], ['24h sells', `${st.sells} · ${money(st.sellVol)}`], ['Net flow', money(st.buyVol - st.sellVol)]]);
+  $('side-stats-note').textContent = 'price change';
+  const creatorShare = holders?.holders.filter((h) => h.label === 'creator').reduce((s, h) => s + h.pct, 0) ?? null;
+  const feesTotal = fresh?.pool ? fresh.pool.totalFeesSol : (l.volumeSol ?? 0) * (l.fee / 100);
+  $('side-audit').innerHTML = kv([
+    ['Top 10 holders', top10 !== null ? `${top10.toFixed(1)}%` : '—'],
+    ['Creator holds', creatorShare !== null ? `${creatorShare.toFixed(2)}%` : '—'],
+    ['Held privately', holders ? `${privPct > 0 && privPct < 0.01 ? '<0.01' : privPct.toFixed(2)}%` : '—'],
+    ['Mint authority', 'Revoked'],
+    ['Total fees', money(feesTotal)],
+    ...(fresh?.pool ? [['Creator fees unclaimed', money(fresh.pool.creatorFeeSol)] as [string, string]] : []),
+  ]);
+  const inCurve = fresh?.pool && !fresh.pool.migrated ? fresh.pool.quoteReserveSol : raisedSol(l);
+  const leftForSale = l.migrated ? 0 : Math.max(0, (fresh?.pool ? fresh.pool.baseReserveTokens : SUPPLY - tokensSold(raisedSol(l), l.curve)) - migrationTokens(l.curve));
+  $('side-pool').innerHTML = kv([
+    ['SOL in curve', `${fmt(inCurve, 2)} SOL`],
+    ['Tokens left for sale', l.migrated ? 'none' : amount(leftForSale)],
+    ['Graduates at', `${Qg} SOL · ${money(curveMcap(Qg, l.curve))} cap`],
+    ['Pool', l.sample ? 'Sample' : `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(l.pool)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(l.pool)} ↗</a>`],
+  ]);
+  $('side-pool-note').textContent = l.migrated ? 'graduated' : 'Meteora bonding curve';
+  $('side-audit-note').textContent = l.sample ? 'Sample' : 'From on-chain balances';
+
   // Swap
   $('trade-graduated').hidden = !l.migrated || l.sample;
   $('trade-sample').hidden = !l.sample;
@@ -406,12 +578,81 @@ function renderToken(mint: string) {
   renderSwapEstimate();
 }
 
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+let portfolio: { owner: string; tokens: Map<string, number>; fees: Record<string, { unclaimedSol: number; claimedSol: number }>; at: number } | null = null;
+let portfolioLoading = '';
+
+/** Public Noxmint token balances and creator fees for the connected wallet. */
+async function loadPortfolio(owner: string) {
+  if (portfolioLoading === owner) return;
+  portfolioLoading = owner;
+  try {
+    const tokens = new Map<string, number>();
+    type Parsed = { value: Array<{ account: { data: { parsed: { info: { mint: string; tokenAmount: { amount: string; decimals: number } } } } } }> };
+    const result = await rpc<Parsed>('getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+    for (const { account } of result.value) {
+      const { mint, tokenAmount } = account.data.parsed.info;
+      tokens.set(mint, (tokens.get(mint) || 0) + Number(tokenAmount.amount) / 10 ** tokenAmount.decimals);
+    }
+    const mine = realLaunches().filter((l) => l.creator === owner).map((l) => l.pool);
+    const { creatorFees } = await import('./chain');
+    const fees = mine.length ? await creatorFees(rpcUrl, mine) : {};
+    portfolio = { owner, tokens, fees, at: Date.now() };
+  } catch { /* keep the last read */ }
+  portfolioLoading = '';
+  if (currentPage.startsWith('portfolio')) renderPortfolio();
+}
+
 function renderPortfolio() {
-  const mine = connectedWallet ? realLaunches().filter((l) => l.creator === connectedWallet) : [];
+  const owner = connectedWallet;
+  const launches = realLaunches();
+  const mine = owner ? launches.filter((l) => l.creator === owner) : [];
   $('my-grid').replaceChildren(...mine.map(card));
   $('my-empty').hidden = mine.length > 0;
-  $('my-empty-text').textContent = connectedWallet ? 'This wallet hasn\'t launched a token on Noxmint yet.' : 'Connect a wallet to see the tokens you launched.';
+  $('my-empty-text').textContent = owner ? 'This wallet hasn\'t launched a token on Noxmint yet.' : 'Connect a wallet to see the tokens you launched.';
+  if (owner && (!portfolio || portfolio.owner !== owner || Date.now() - portfolio.at > 30_000)) void loadPortfolio(owner);
+  const data = portfolio && portfolio.owner === owner ? portfolio : null;
+
+  // Holdings
+  const held = data ? launches.filter((l) => (data.tokens.get(l.mint) || 0) > 0) : [];
+  $('port-holdings').innerHTML = held.map((l) => {
+    const qty = data!.tokens.get(l.mint)!;
+    const value = qty * (spotMcap(l) / SUPPLY);
+    return `<tr><td><a href="#/token/${encodeURIComponent(l.mint)}"><b>${escapeHtml(l.symbol)}</b></a> <span class="faint">${escapeHtml(l.name)}</span></td><td>${amount(qty)}</td><td>${money(value)}</td><td>${money(spotMcap(l))}</td><td>${l.migrated ? 'Graduated' : `${Math.round(l.progress * 100)}%`}</td></tr>`;
+  }).join('');
+  $('port-holdings-status').textContent = !owner ? 'Connect a wallet to see the Noxmint tokens it holds.' : !data ? 'Reading devnet…' : held.length ? 'Public balances. Move any of them into your private balance below the wallet cards.' : 'This wallet holds no Noxmint tokens publicly.';
+  $('port-holdings-note').textContent = data ? `Updated ${ago(data.at)}` : '';
+
+  // Creator fees
+  $('port-fees').innerHTML = data ? mine.map((l) => {
+    const f = data.fees[l.pool];
+    return `<tr><td><a href="#/token/${encodeURIComponent(l.mint)}"><b>${escapeHtml(l.symbol)}</b></a></td><td>${f ? `${fmt(f.unclaimedSol, 4)} SOL` : '—'}</td><td class="faint">${f ? `${fmt(f.claimedSol, 4)} SOL` : '—'}</td><td style="text-align:right"><button type="button" class="button button-quiet button-small" data-claim="${l.pool}" ${!f || f.unclaimedSol <= 0 ? 'disabled' : ''}>Claim</button></td></tr>`;
+  }).join('') : '';
+  $('port-fees-status').textContent = !owner ? 'Connect the wallet you launched with.' : !data ? 'Reading devnet…' : mine.length ? 'Claims are sent to the launching wallet as SOL.' : 'This wallet has not launched a token, so it has no creator fees.';
 }
+
+$('port-fees').addEventListener('click', async (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-claim]');
+  if (!button || !connectedWallet) return;
+  const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
+  const provider = (w.phantom?.solana || w.solana) as { connect?: () => Promise<{ publicKey: import('@solana/web3.js').PublicKey }>; signTransaction?: (tx: unknown) => Promise<unknown> } | undefined;
+  const status = $('port-fees-status');
+  if (!provider?.connect || !provider.signTransaction) { status.textContent = 'You need a Solana wallet extension to claim.'; return; }
+  button.disabled = true;
+  try {
+    const wallet = await provider.connect();
+    status.textContent = 'Approve the claim in your wallet…';
+    const { claimCreatorFees } = await import('./chain');
+    const result = await claimCreatorFees({ publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof claimCreatorFees>[0], rpcUrl, button.dataset.claim!);
+    toast(`<span class="radar"></span><span>Claimed ${fmt(result.sol, 4)} SOL in creator fees</span>`);
+    status.innerHTML = `Claimed. <a href="https://solscan.io/tx/${encodeURIComponent(result.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>`;
+    portfolio = null;
+    renderPortfolio();
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Claim failed.';
+    button.disabled = false;
+  }
+});
 
 function renderRows() {
   const steps: Array<[string, string, HTMLElement]> = [
@@ -507,7 +748,8 @@ $('trade-presets').addEventListener('click', (event) => {
   const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-preset]');
   if (!b) return;
   const v = b.dataset.preset!;
-  $<HTMLInputElement>('trade-amount').value = String(v.endsWith('M') ? parseFloat(v) * 1e6 : v.endsWith('K') ? parseFloat(v) * 1e3 : v);
+  const held = walletBalances && walletBalances.mint === selected?.mint ? walletBalances.tokens : 0;
+  $<HTMLInputElement>('trade-amount').value = v.endsWith('%') ? String(Math.floor(held * parseFloat(v) / 100 * 1e6) / 1e6) : String(v.endsWith('M') ? parseFloat(v) * 1e6 : v.endsWith('K') ? parseFloat(v) * 1e3 : v);
   clearTradeQuote(); renderSwapEstimate(); scheduleQuote();
 });
 $('trade-flip').addEventListener('click', () => {
@@ -564,6 +806,7 @@ tradeButton.addEventListener('click', async () => {
     const signature = await executeDevnetTrade(signedWallet, rpcUrl, quote);
     tradeStatus.textContent = `Swap confirmed on devnet: ${signature}`;
     toast(`<span class="radar"></span><span>Swap confirmed on devnet</span>`);
+    if (selected) { void refreshLive(selected.mint); if (quote.side === 'buy') tradeStatus.innerHTML = `Swap confirmed on devnet. <a href="#/portfolio">Hold it privately in your Privacy Rings balance ↗</a>`; }
     clearTradeQuote();
     if (configs) await loadMarket(configs);
   } catch (error) {
@@ -716,14 +959,15 @@ async function hostMetadata(provider: { signMessage?: (message: Uint8Array, disp
   const imageHash = await hash(await file.arrayBuffer());
   const website = $<HTMLInputElement>('token-website').value.trim();
   const twitter = $<HTMLInputElement>('token-x').value.trim();
-  const details = { name, symbol, description, website, twitter, imageHash };
+  const telegram = $<HTMLInputElement>('token-telegram').value.trim();
+  const details = { name, symbol, description, website, twitter, telegram, imageHash };
   const timestamp = Date.now();
   const message = `Noxmint devnet metadata\n${timestamp}\n${await hash(JSON.stringify(details))}`;
   const signed = await provider.signMessage(new TextEncoder().encode(message), 'utf8');
   const signature = signed instanceof Uint8Array ? signed : signed.signature;
   if (!(signature instanceof Uint8Array) || signature.length !== 64) throw new Error('Wallet returned an invalid message signature.');
   const form = new FormData();
-  for (const [key, value] of Object.entries({ name, symbol, description, website, twitter, timestamp: String(timestamp), wallet: wallet.publicKey.toString(), signature: btoa(String.fromCharCode(...signature)) })) form.set(key, value);
+  for (const [key, value] of Object.entries({ name, symbol, description, website, twitter, telegram, timestamp: String(timestamp), wallet: wallet.publicKey.toString(), signature: btoa(String.fromCharCode(...signature)) })) form.set(key, value);
   form.set('image', file);
   const response = await fetch('/api/metadata', { method: 'POST', body: form });
   const result = await response.json().catch(() => ({})) as { uri?: string; error?: string };
@@ -755,8 +999,10 @@ $('deploy-button').addEventListener('click', async () => {
     status.textContent = 'Verifying the on-chain config…';
     const { launchOnDevnet } = await import('./chain');
     const signedWallet = { publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof launchOnDevnet>[0];
-    status.textContent = 'Your wallet will show the launch transaction.';
-    const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress: configs.configs[String(fee)] }, rpcUrl);
+    const firstBuySol = Number($<HTMLInputElement>('dev-buy').value.trim() || 0);
+    if (!Number.isFinite(firstBuySol) || firstBuySol < 0) throw new Error('Enter a valid first buy in SOL, or leave it empty.');
+    status.textContent = firstBuySol > 0 ? `Your wallet will show the launch transaction with your ${firstBuySol} SOL first buy.` : 'Your wallet will show the launch transaction.';
+    const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress: configs.configs[String(fee)], firstBuySol }, rpcUrl);
     status.textContent = `Launched on devnet. Mint ${result.mint}`;
     toast(`<span class="radar"></span><span><b>$${escapeHtml(symbol)}</b> is live on devnet</span>`, 8000);
     await loadMarket(configs);
@@ -764,6 +1010,34 @@ $('deploy-button').addEventListener('click', async () => {
   } catch (error) {
     status.textContent = error instanceof Error ? error.message : 'Devnet launch failed.';
   } finally { button.disabled = false; }
+});
+
+// ---------- First buy estimate ----------
+
+function renderDevBuy() {
+  const input = $<HTMLInputElement>('dev-buy');
+  const sol = Number(input.value.trim() || 0);
+  const fee = Number((document.querySelector('input[name="fee"]:checked') as HTMLInputElement | null)?.value || 3);
+  const est = $('dev-buy-est');
+  if (!Number.isFinite(sol) || sol <= 0) {
+    est.textContent = input.value.trim() && !(sol >= 0) ? 'Enter an amount in SOL' : 'No first buy';
+    $('receipt-raised').textContent = '0 SOL';
+    $('receipt-progress').style.setProperty('--p', '0');
+    return;
+  }
+  const { tokens } = curveBuy(sol, 0, fee, 'pump');
+  est.textContent = `≈ ${amount(tokens)} tokens · ${((tokens / SUPPLY) * 100).toFixed(2)}% of supply${solUsd ? ` · ${usd(sol * solUsd)}` : ''}`;
+  const net = sol * (1 - fee / 100);
+  $('receipt-raised').textContent = `${fmt(net, 2)} SOL`;
+  $('receipt-progress').style.setProperty('--p', String(Math.min(1, net / graduationSol('pump'))));
+}
+$('dev-buy').addEventListener('input', renderDevBuy);
+document.querySelectorAll('input[name="fee"]').forEach((el) => el.addEventListener('change', renderDevBuy));
+$('dev-buy-presets').addEventListener('click', (event) => {
+  const b = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-dev]');
+  if (!b) return;
+  $<HTMLInputElement>('dev-buy').value = b.dataset.dev === '0' ? '' : b.dataset.dev!;
+  renderDevBuy();
 });
 
 // ---------- Private balance (Privacy Rings) ----------
@@ -774,7 +1048,6 @@ let priv: import('./privacy').PrivateSession | null = null;
 let privacyModule: PrivacyModule | null = null;
 let privPublic = new Map<string, PublicHolding>();
 let privBusy = false;
-const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 
 const privAction = () => ((document.querySelector('input[name="priv-action"]:checked') as HTMLInputElement | null)?.value || 'deposit') as 'deposit' | 'send' | 'withdraw';
 const isSol = (mint: string) => mint === privacyModule?.SOL_MINT;
@@ -998,6 +1271,14 @@ addEventListener('scroll', () => header.classList.toggle('scrolled', scrollY > 8
 $('market-search').addEventListener('input', renderDiscover);
 $('market-sort').addEventListener('change', renderDiscover);
 document.querySelectorAll<HTMLSelectElement>('select').forEach(enhanceSelect);
+document.addEventListener('click', (event) => {
+  const star = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-watch]');
+  if (!star) return;
+  event.preventDefault();
+  toggleWatch(star.dataset.watch!);
+  render();
+});
+$('tk-star').addEventListener('click', () => { if (!selected) return; toggleWatch(selected.mint); toast(`<span>${watchlist.has(selected.mint) ? 'Added to' : 'Removed from'} your watchlist</span>`); renderToken(selected.mint); });
 document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((button) => button.addEventListener('click', () => {
   marketFilter = button.dataset.filter as typeof marketFilter;
   document.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) => { b.classList.toggle('active', b === button); b.setAttribute('aria-pressed', String(b === button)); });

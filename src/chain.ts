@@ -1,6 +1,8 @@
 import { DynamicBondingCurveClient, FEE_DENOMINATOR, MigrationOption, TokenAuthorityOption, deriveDbcPoolAddress } from '@meteora-ag/dynamic-bonding-curve-sdk';
 import { Connection, Keypair, PublicKey, type AccountInfo, type Transaction } from '@solana/web3.js';
 import { Buffer } from 'buffer';
+import BN from 'bn.js';
+import { curveBuy } from './ui/data';
 
 export type LaunchFee = 2 | 3 | 4;
 export type CreatorFeeShare = 30 | 80;
@@ -19,6 +21,8 @@ export interface LaunchInput {
   metadataUri: string;
   fee: LaunchFee;
   configAddress: string;
+  /** Optional SOL the creator buys inside the launch transaction. */
+  firstBuySol?: number;
 }
 
 const EXPECTED_SUPPLY = '1000000000000000'; // 1B tokens with 6 decimals
@@ -53,7 +57,8 @@ function readTokenIdentity(account: AccountInfo<Buffer> | null, mint: PublicKey)
   };
   const name = read(32);
   const symbol = read(10);
-  return name && symbol ? { name, symbol } : null;
+  const uri = read(200);
+  return name && symbol ? { name, symbol, uri: uri || '' } : null;
 }
 
 export async function devnetConnection(rpcUrl: string) {
@@ -93,7 +98,7 @@ export async function verifyConfig(connection: Connection, configAddress: string
 /** List only pools under Noxmint configs that pass the receipt checks. */
 export async function listVerifiedPools(rpcUrl: string, sets: ConfigSets) {
   const connection = await devnetConnection(rpcUrl);
-  const pools = [] as Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: LaunchFee; creatorFeeShare: CreatorFeeShare; curve: CurveId; progress: number; migrated: boolean }>;
+  const pools = [] as Array<{ mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: LaunchFee; creatorFeeShare: CreatorFeeShare; curve: CurveId; progress: number; migrated: boolean; uri: string }>;
   for (const { configs, creatorFeeShare, curve } of configSets(sets)) for (const fee of [2, 3, 4] as const) {
     const configAddress = configs[String(fee)];
     if (!configAddress) continue;
@@ -105,7 +110,7 @@ export async function listVerifiedPools(rpcUrl: string, sets: ConfigSets) {
       const mint = item.account.poolState.baseMint;
       const [metadataAddress] = PublicKey.findProgramAddressSync([Buffer.from('metadata'), TOKEN_METADATA_PROGRAM.toBuffer(), mint.toBuffer()], TOKEN_METADATA_PROGRAM);
       const identity = readTokenIdentity(await connection.getAccountInfo(metadataAddress), mint);
-      pools.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare, curve, progress, migrated });
+      pools.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: item.publicKey.toBase58(), creator: item.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare, curve, progress, migrated, uri: identity?.uri || '' });
     }
   }
   return pools;
@@ -119,7 +124,7 @@ export async function launchOnDevnet(wallet: BrowserWallet, input: LaunchInput, 
   const connection = await devnetConnection(rpcUrl);
   const { client } = await verifyConfig(connection, input.configAddress, input.fee);
   const mint = Keypair.generate();
-  const transaction = await client.creator.createPool({
+  const createPoolParam = {
     baseMint: mint.publicKey,
     config: new PublicKey(input.configAddress),
     name: input.name,
@@ -127,7 +132,22 @@ export async function launchOnDevnet(wallet: BrowserWallet, input: LaunchInput, 
     uri: input.metadataUri,
     payer: wallet.publicKey,
     poolCreator: wallet.publicKey,
-  });
+  };
+  const firstBuy = input.firstBuySol && input.firstBuySol > 0 ? input.firstBuySol : 0;
+  if (firstBuy > 50) throw new Error('Keep the first buy at 50 SOL or less.');
+  // The first buy lands in the same transaction, at the curve's opening price. Allow 5% slippage on the estimate.
+  const transaction = firstBuy > 0
+    ? await client.creator.createPoolWithFirstBuy({
+      createPoolParam,
+      firstBuyParam: {
+        buyer: wallet.publicKey,
+        receiver: wallet.publicKey,
+        buyAmount: new BN(Math.round(firstBuy * 1e9)),
+        minimumAmountOut: new BN(Math.floor(curveBuy(firstBuy, 0, input.fee, 'pump').tokens * 0.95 * 1e6)),
+        referralTokenAccount: null,
+      },
+    })
+    : await client.creator.createPool(createPoolParam);
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
   transaction.recentBlockhash = blockhash;
   transaction.feePayer = wallet.publicKey;
@@ -144,4 +164,43 @@ export async function launchOnDevnet(wallet: BrowserWallet, input: LaunchInput, 
     throw new Error(`Transaction ${signature} confirmed, but its pool could not be verified yet. Check the transaction before retrying.`);
   }
   return { mint: mint.publicKey.toBase58(), pool: poolAddress.toBase58(), signature };
+}
+
+/** Unclaimed creator trading fees (SOL) for pools this wallet created. */
+export async function creatorFees(rpcUrl: string, pools: string[]) {
+  const connection = await devnetConnection(rpcUrl);
+  const client = new DynamicBondingCurveClient(connection, 'confirmed');
+  const out: Record<string, { unclaimedSol: number; claimedSol: number }> = {};
+  for (const pool of pools) {
+    try {
+      const b = await client.state.getPoolFeeBreakdown(pool);
+      out[pool] = { unclaimedSol: Number(b.creator.unclaimedQuoteFee.toString()) / 1e9, claimedSol: Number(b.creator.claimedQuoteFee.toString()) / 1e9 };
+    } catch { /* skip pools that fail to read */ }
+  }
+  return out;
+}
+
+/** Claim this creator's unclaimed trading fees from one pool, after a simulation. */
+export async function claimCreatorFees(wallet: BrowserWallet, rpcUrl: string, poolAddress: string) {
+  const connection = await devnetConnection(rpcUrl);
+  const client = new DynamicBondingCurveClient(connection, 'confirmed');
+  const pool = new PublicKey(poolAddress);
+  const state = await client.state.getPool(pool);
+  if (!state || !state.poolState.creator.equals(wallet.publicKey)) throw new Error('Only the wallet that launched this token can claim its creator fees.');
+  const before = await client.state.getPoolFeeBreakdown(pool);
+  if (before.creator.unclaimedQuoteFee.isZero() && before.creator.unclaimedBaseFee.isZero()) throw new Error('There are no creator fees to claim yet.');
+  const transaction = await client.creator.claimCreatorTradingFee({
+    creator: wallet.publicKey, payer: wallet.publicKey, pool,
+    maxBaseAmount: before.creator.unclaimedBaseFee, maxQuoteAmount: before.creator.unclaimedQuoteFee, receiver: wallet.publicKey,
+  });
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+  transaction.recentBlockhash = blockhash;
+  transaction.feePayer = wallet.publicKey;
+  const signed = await wallet.signTransaction(transaction);
+  const simulation = await connection.simulateTransaction(signed);
+  if (simulation.value.err) throw new Error(`Claim simulation failed: ${JSON.stringify(simulation.value.err)}`);
+  const signature = await connection.sendRawTransaction(signed.serialize());
+  const confirmation = await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed');
+  if (confirmation.value.err) throw new Error(`Claim failed: ${JSON.stringify(confirmation.value.err)}`);
+  return { signature, sol: Number(before.creator.unclaimedQuoteFee.toString()) / 1e9 };
 }

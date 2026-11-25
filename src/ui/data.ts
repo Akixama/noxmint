@@ -1,6 +1,6 @@
 import { hashSeed, rng } from './kit';
 
-export type Trade = { side: 'buy' | 'sell'; tokens: number; sol: number; time?: number; signature?: string; sample: boolean };
+export type Trade = { side: 'buy' | 'sell'; tokens: number; sol: number; time?: number; signature?: string; trader?: string; sample: boolean };
 
 export type Launch = {
   mint: string;
@@ -20,6 +20,7 @@ export type Launch = {
   tradeCount?: number;
   description: string;
   image?: string;
+  links?: { website?: string; twitter?: string; telegram?: string };
   trades: Trade[];
   indexed: boolean;
 };
@@ -45,7 +46,7 @@ const seeds: Array<[string, string, string, number]> = [
 ];
 
 const base58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-function fakeAddress(random: () => number) {
+export function fakeAddress(random: () => number) {
   let out = '';
   for (let i = 0; i < 44; i++) out += base58[Math.floor(random() * base58.length)];
   return out;
@@ -92,6 +93,10 @@ function shape(curve: CurveId) {
 }
 /** SOL that has to go in before the pool graduates. */
 export const graduationSol = (curve: CurveId = 'pump') => SHAPES[curve].threshold;
+/** Tokens reserved for the DAMM v2 pool at graduation, so not for sale on the curve. */
+export const migrationTokens = (curve: CurveId = 'pump') => SHAPES[curve].migrationShare * SUPPLY;
+/** Tokens sold so far on the curve after `raised` SOL went in. */
+export const tokensSold = (raised: number, curve: CurveId = 'pump') => tokensBetween(0, raised, curve);
 export const curvePrice = (solIn: number, curve: CurveId = 'pump') => { const { V, K } = shape(curve); return (V + solIn) ** 2 / K; };
 export const curveMcap = (solIn: number, curve: CurveId = 'pump') => curvePrice(solIn, curve) * SUPPLY;
 export const graduationMcap = (curve: CurveId = 'pump') => curveMcap(graduationSol(curve), curve);
@@ -116,6 +121,8 @@ export function curveSell(tokensIn: number, raised: number, feePct: number, curv
 function sampleTrades(random: () => number, n: number, raised: number, start: number, end: number): Trade[] {
   if (!n) return [];
   const Q = graduationSol('pump');
+  // A handful of repeat traders, like a real book.
+  const wallets = Array.from({ length: 6 + Math.floor(random() * 26) }, () => fakeAddress(random));
   // Bursty timing: short gaps in clusters, long quiet stretches between them.
   const gaps = Array.from({ length: n }, () => -Math.log(1 - random() * 0.999) * (random() < 0.3 ? 4 : 0.6));
   const total = gaps.reduce((a, b) => a + b, 0);
@@ -134,7 +141,7 @@ function sampleTrades(random: () => number, n: number, raised: number, start: nu
     target = Math.max(0, Math.min(i === n - 1 ? Q : Q * 0.99, target));
     if (Math.abs(target - prev) < Q * 0.0004) target = Math.min(Q * 0.99, prev + Q * (0.0004 + random() * 0.002));
     const sol = Math.abs(target - prev);
-    trades.push({ side: target >= prev ? 'buy' : 'sell', sol, tokens: tokensBetween(prev, target, 'pump'), time: Math.round(times[i]), sample: true });
+    trades.push({ side: target >= prev ? 'buy' : 'sell', sol, tokens: tokensBetween(prev, target, 'pump'), time: Math.round(times[i]), trader: wallets[Math.floor(Math.pow(random(), 1.6) * wallets.length)], sample: true });
     prev = target;
   }
   return trades.reverse();

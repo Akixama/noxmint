@@ -728,3 +728,43 @@ input, textarea { caret-color: var(--moon); }
 .priv-row b { font-weight: 500; font-variant-numeric: tabular-nums; }
 @media (max-width: 960px) { .priv-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .priv-register { flex-direction: column; align-items: stretch; } .priv-row { grid-template-columns: minmax(0, 1fr) auto; } .priv-row a { display: none; } }
+
+/* ---------- Token terminal: holders, stats, audit, pool ---------- */
+.who { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text-2); font-size: 10px; font-family: var(--mono); vertical-align: 1px; }
+.holders-sum { margin: 16px 0 4px; font-size: 13px; color: var(--text-2); }
+.holders-sum b { color: var(--text); font-weight: 550; }
+.term .holders-table { min-width: 520px; }
+.holders-table td:first-child, .holders-table th:first-child { width: 36px; }
+.holders-table tr.curve td, .holders-table tr.private td { color: var(--text); }
+.holders-table tr.private b { background: repeating-linear-gradient(135deg, rgba(244, 242, 233, .12) 0 1px, transparent 1px 5px); padding: 2px 6px; border-radius: 5px; }
+.share { display: inline-block; width: 64px; height: 4px; margin-right: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; vertical-align: middle; }
+.share i { display: block; height: 100%; background: var(--moon); }
+.tk-stats small:empty { display: none; }
+.tk-side .panel-body { padding-top: 14px; padding-bottom: 14px; }
+.chg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.chg-grid div { display: grid; gap: 2px; padding: 8px; border-radius: 10px; background: var(--bg-raise); border: 1px solid var(--line); text-align: center; }
+.chg-grid span { font-size: 11px; color: var(--text-3); font-family: var(--mono); }
+.chg-grid b { font-family: var(--mono); font-size: 13px; font-weight: 500; }
+.chg-grid b.up { color: var(--moon); }
+.chg-grid b.down { color: #d4574e; }
+.kv { display: grid; }
+.kv div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 13px; border-bottom: 1px dotted var(--line-2); }
+.kv div:last-child { border-bottom: 0; }
+.kv span { color: var(--text-3); }
+.kv b { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.kv a { color: var(--text-2); }
+
+/* ---------- Watchlist, first buy, portfolio tables ---------- */
+.star { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface-2); color: var(--text-3); transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+.star svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.star:hover { color: var(--text); border-color: var(--line-3); }
+.star[aria-pressed="true"] { color: var(--moon); }
+.star[aria-pressed="true"] svg { fill: currentColor; }
+.tk-title .star { align-self: center; margin-left: 4px; }
+.lc { position: relative; }
+.lc-star { position: absolute; top: 14px; right: 14px; z-index: 3; }
+.lc-head { padding-right: 36px; }
+.devbuy .swap-box { margin-top: 4px; }
+.port-section { padding-top: 64px; }
+.port-table td:not(:first-child), .port-table th:not(:first-child) { text-align: right; }
+.port-table a { color: var(--text); }

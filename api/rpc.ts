@@ -1,4 +1,4 @@
-const allowed = new Set(['getGenesisHash', 'getAccountInfo', 'getMultipleAccounts', 'getProgramAccounts', 'getBalance', 'getLatestBlockhash', 'getSlot', 'getSignatureStatuses', 'getTransaction', 'getSignaturesForAddress', 'getTokenAccountBalance', 'getTokenAccountsByOwner', 'simulateTransaction', 'sendTransaction', 'getFeeForMessage', 'getMinimumBalanceForRentExemption']);
+const allowed = new Set(['getGenesisHash', 'getAccountInfo', 'getMultipleAccounts', 'getProgramAccounts', 'getBalance', 'getLatestBlockhash', 'getSlot', 'getSignatureStatuses', 'getTransaction', 'getSignaturesForAddress', 'getTokenAccountBalance', 'getTokenAccountsByOwner', 'getTokenLargestAccounts', 'simulateTransaction', 'sendTransaction', 'getFeeForMessage', 'getMinimumBalanceForRentExemption']);
 
 async function handler(request: Request): Promise<Response> {
   if (request.method !== 'POST') return Response.json({ error: 'POST required.' }, { status: 405 });

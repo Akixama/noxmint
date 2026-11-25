@@ -17,18 +17,18 @@ async function handler(request: Request): Promise<Response> {
     const form = await request.formData();
     const value = (key: string) => String(form.get(key) || '').trim();
     const name = value('name'), symbol = value('symbol').toUpperCase(), description = value('description');
-    const website = value('website'), twitter = value('twitter');
+    const website = value('website'), twitter = value('twitter'), telegram = value('telegram');
     const wallet = value('wallet'), timestamp = Number(value('timestamp'));
     const image = form.get('image');
     if (!(image instanceof File) || image.size < 1 || image.size > maxImageBytes || !allowedTypes.has(image.type)) return json({ error: 'Choose a PNG, JPEG, or WebP image under 2 MB.' }, 400);
     if (!name || Buffer.byteLength(name) > 32 || !/^[A-Z0-9]{1,10}$/.test(symbol) || !description || description.length > 500) return json({ error: 'Token details are invalid.' }, 400);
-    if ([website, twitter].some((url) => url && (!url.startsWith('https://') || url.length > 200))) return json({ error: 'Links must be HTTPS.' }, 400);
+    if ([website, twitter, telegram].some((url) => url && (!url.startsWith('https://') || url.length > 200))) return json({ error: 'Links must be HTTPS.' }, 400);
     if (!Number.isSafeInteger(timestamp) || Math.abs(Date.now() - timestamp) > 5 * 60_000) return json({ error: 'Metadata signature expired. Sign again.' }, 400);
     const bytes = Buffer.from(await image.arrayBuffer());
     const magic = image.type === 'image/png' ? bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) : image.type === 'image/jpeg' ? bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')) : bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP';
     if (!magic) return json({ error: 'Image content does not match its format.' }, 400);
     const imageHash = digest(bytes);
-    const details = { name, symbol, description, website, twitter, imageHash };
+    const details = { name, symbol, description, website, twitter, telegram, imageHash };
     const contentHash = digest(JSON.stringify(details));
     const message = `Noxmint devnet metadata\n${timestamp}\n${contentHash}`;
     const publicKey = new PublicKey(wallet);
@@ -43,7 +43,8 @@ async function handler(request: Request): Promise<Response> {
     if (prior) return json({ uri: prior.url, image: existing.blobs.find((blob) => blob.pathname === imagePath)?.url });
     if (existing.blobs.filter((blob) => blob.pathname.endsWith('.json')).length >= 3) return json({ error: 'This wallet has reached its daily metadata limit.' }, 429);
     const hostedImage = await put(imagePath, bytes, { access: 'public', addRandomSuffix: false, allowOverwrite: false, contentType: image.type });
-    const metadata = { name, symbol, description, image: hostedImage.url, ...(website ? { external_url: website } : {}), ...(twitter ? { extensions: { twitter } } : {}) };
+    const extensions = { ...(website ? { website } : {}), ...(twitter ? { twitter } : {}), ...(telegram ? { telegram } : {}) };
+    const metadata = { name, symbol, description, image: hostedImage.url, ...(website ? { external_url: website } : {}), ...(Object.keys(extensions).length ? { extensions } : {}) };
     const hostedMetadata = await put(jsonPath, JSON.stringify(metadata), { access: 'public', addRandomSuffix: false, allowOverwrite: false, contentType: 'application/json' });
     return json({ uri: hostedMetadata.url, image: hostedImage.url });
   } catch (error) {

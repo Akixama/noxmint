@@ -25,8 +25,8 @@ function readTokenIdentity(account, mint) {
     offset += length;
     return value;
   };
-  const name = read(32), symbol = read(10);
-  return name && symbol ? { name, symbol } : null;
+  const name = read(32), symbol = read(10), uri = read(200);
+  return name && symbol ? { name, symbol, uri: uri || '' } : null;
 }
 
 function tokenAmount(balances, accountIndex, mint) {
@@ -97,7 +97,7 @@ export async function runIndex(options = {}) {
       const identity = readTokenIdentity(await connection.getAccountInfo(metadataAddress), mint);
       const migrated = pool.account.poolState.isMigrated !== 0;
       const progress = migrated ? 1 : await client.state.getPoolQuoteTokenCurveProgress(pool.publicKey);
-      market.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: pool.publicKey.toBase58(), creator: pool.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare: creatorShare, curve, progress, migrated });
+      market.push({ mint: mint.toBase58(), name: identity?.name || '', symbol: identity?.symbol || '', pool: pool.publicKey.toBase58(), creator: pool.account.poolState.creator.toBase58(), config: configAddress, fee, creatorFeeShare: creatorShare, curve, progress, migrated, uri: identity?.uri || '' });
     }
   }
   const summaries = [];
