@@ -154,7 +154,7 @@ function card(l: Launch, index: number) {
       ${l.sample ? '<span class="lc-sample">Sample</span>' : ''}
     </div>
     <div class="lc-raise">
-      <div><span>${l.migrated ? 'Market cap at graduation' : 'Market cap'}</span><strong>${money(spotMcap(l))}</strong></div>
+      <div><span>${mcapLabel(l)}</span><strong>${money(spotMcap(l))}</strong></div>
       ${change === null ? '' : `<span class="lc-chg ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change.toFixed(0)}%</span>`}
     </div>
     <div class="lc-chart">${miniCurve(l.progress, l.migrated)}<span class="lc-stage">${l.migrated ? 'Graduated' : `${pct}% bonded`}</span></div>
@@ -270,7 +270,9 @@ function curveChart(l: Launch) {
     <text x="${mx > W - 140 ? mx - 18 : mx + 16}" y="${my + (my < T + 30 ? 26 : -14)}" text-anchor="${mx > W - 140 ? 'end' : 'start'}" style="fill: #f0efea">${fmt(raised, 2)} SOL${l.migrated ? ' · complete' : ''}</text>`;
 }
 
-const spotMcap = (l: Launch) => curveMcap(raisedSol(l), l.curve);
+/** Market cap from the live DAMM v2 price once graduated, otherwise from the curve. */
+const spotMcap = (l: Launch) => { const amm = live.get(l.mint)?.pool?.amm; return amm ? amm.priceSol * SUPPLY : curveMcap(raisedSol(l), l.curve); };
+const mcapLabel = (l: Launch) => (l.migrated && !live.get(l.mint)?.pool?.amm ? 'Market cap at graduation' : 'Market cap');
 const showUsd = () => chartCur === 'usd' && solUsd !== null;
 /** A SOL amount in the viewer's chosen currency. */
 const money = (sol: number) => (showUsd() ? usd(sol * solUsd!) : `${fmt(sol, 2)} SOL`);
@@ -338,7 +340,8 @@ function renderSwapEstimate() {
   const ok = raw !== '' && Number.isFinite(value) && value > 0;
   const solIn = side === 'buy' ? value : value * priceSol;
   $('trade-pay-usd').textContent = ok && solUsd ? usd(solIn * solUsd) : solUsd ? '$0' : '';
-  if (!ok || l.migrated) {
+  if (!ok || (l.migrated && !acceptedQuote)) {
+    if (ok && l.migrated) { $('trade-estimate-tag').textContent = 'Live pool quote'; $('trade-impact').textContent = '—'; updateSwapButton(); return; }
     if (!acceptedQuote) { $('trade-output').textContent = '0'; $('trade-receive-usd').textContent = solUsd ? '$0' : ''; $('trade-minimum').textContent = '—'; $('trade-impact').textContent = '—'; }
     $('trade-estimate-tag').textContent = '';
     updateSwapButton();
@@ -360,11 +363,11 @@ function renderSwapEstimate() {
 function updateSwapButton() {
   const l = selected;
   const raw = $<HTMLInputElement>('trade-amount').value.trim();
-  const label = !l ? 'Loading' : l.sample ? "Sample launch · can't trade" : l.migrated ? 'Curve complete' : !configs ? 'Devnet unavailable'
+  const label = !l ? 'Loading' : l.sample ? "Sample launch · can't trade" : !configs ? 'Devnet unavailable'
     : !raw || !(Number(raw) > 0) ? 'Enter an amount' : !acceptedQuote ? 'Getting live quote…' : `${tradeSide() === 'buy' ? 'Buy' : 'Sell'} ${l.symbol}`;
   tradeButton.textContent = label;
-  tradeButton.disabled = !acceptedQuote || !!l?.sample || !!l?.migrated;
-  quoteButton.hidden = !l || l.sample || l.migrated || !configs;
+  tradeButton.disabled = !acceptedQuote || !!l?.sample;
+  quoteButton.hidden = !l || l.sample || !configs;
 }
 
 /** Price at a moment, from the last trade at or before it (or the first trade after launch). */
@@ -433,7 +436,8 @@ function renderToken(mint: string) {
     $('token-desc').textContent = marketState === 'loading' ? 'Reading devnet.' : 'This mint is not a verified Noxmint launch.';
     return;
   }
-  if (selected?.mint !== l.mint) { clearTradeQuote(); $<HTMLInputElement>('trade-amount').value = ''; }
+  const tokenChanged = selected?.mint !== l.mint;
+  if (tokenChanged) { clearTradeQuote(); $<HTMLInputElement>('trade-amount').value = ''; }
   selected = l;
   if (!l.sample) watchLive(l.mint);
   document.title = `${l.name} ($${l.symbol}) · Noxmint`;
@@ -473,7 +477,7 @@ function renderToken(mint: string) {
     change.className = pct >= 0 ? 'up' : 'down';
     change.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% since launch`;
   } else { change.className = ''; change.textContent = 'no trades yet'; }
-  $('tk-mcap-label').textContent = l.migrated ? 'Market cap at graduation' : 'Market cap';
+  $('tk-mcap-label').textContent = mcapLabel(l);
   $('tk-mcap').textContent = money(mcap);
 
   // Stat cards
@@ -561,20 +565,28 @@ function renderToken(mint: string) {
   ]);
   const inCurve = fresh?.pool && !fresh.pool.migrated ? fresh.pool.quoteReserveSol : raisedSol(l);
   const leftForSale = l.migrated ? 0 : Math.max(0, (fresh?.pool ? fresh.pool.baseReserveTokens : SUPPLY - tokensSold(raisedSol(l), l.curve)) - migrationTokens(l.curve));
-  $('side-pool').innerHTML = kv([
+  const amm = fresh?.pool?.amm;
+  $('side-pool').innerHTML = amm ? kv([
+    ['Liquidity', `${fmt(amm.liquiditySol, 2)} SOL + ${amount(amm.liquidityTokens)}`],
+    ['Liquidity value', money(amm.liquiditySol * 2)],
+    ['LP', '100% permanently locked'],
+    ['Pool fee', `${l.fee}% · ${l.creatorFeeShare}% of LP fees to the creator`],
+    ['Pool', `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(amm.pool)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(amm.pool)} ↗</a>`],
+  ]) : kv([
     ['SOL in curve', `${fmt(inCurve, 2)} SOL`],
     ['Tokens left for sale', l.migrated ? 'none' : amount(leftForSale)],
     ['Graduates at', `${Qg} SOL · ${money(curveMcap(Qg, l.curve))} cap`],
     ['Pool', l.sample ? 'Sample' : `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(l.pool)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(l.pool)} ↗</a>`],
   ]);
-  $('side-pool-note').textContent = l.migrated ? 'graduated' : 'Meteora bonding curve';
+  $('side-pool-note').textContent = l.migrated ? 'Meteora DAMM v2' : 'Meteora bonding curve';
   $('side-audit-note').textContent = l.sample ? 'Sample' : 'From on-chain balances';
 
   // Swap
   $('trade-graduated').hidden = !l.migrated || l.sample;
   $('trade-sample').hidden = !l.sample;
-  $<HTMLAnchorElement>('graduated-explorer').href = `https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet`;
-  $('trade-status').textContent = l.sample || l.migrated ? '' : 'Trades are public on devnet. Check the minimum before you sign.';
+  $<HTMLAnchorElement>('graduated-explorer').href = fresh?.pool?.amm ? `https://solscan.io/account/${encodeURIComponent(fresh.pool.amm.pool)}?cluster=devnet` : `https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet`;
+  // Live refreshes re-render the page; keep any quote or trade message the user is reading.
+  if (tokenChanged) $('trade-status').textContent = l.sample ? '' : l.migrated ? 'Graduated: quotes and swaps use the locked Meteora DAMM v2 pool. Trades are public on devnet.' : 'Trades are public on devnet. Check the minimum before you sign.';
   renderSwapEstimate();
 }
 
@@ -720,7 +732,7 @@ let quoteTimer = 0;
 function scheduleQuote() {
   clearTimeout(quoteTimer);
   const l = selected;
-  if (!l || l.sample || l.migrated || !configs || !(Number($<HTMLInputElement>('trade-amount').value) > 0)) return;
+  if (!l || l.sample || !configs || !(Number($<HTMLInputElement>('trade-amount').value) > 0)) return;
   quoteTimer = window.setTimeout(() => quoteButton.click(), 650);
 }
 
@@ -761,18 +773,19 @@ $('trade-panel').addEventListener('submit', (event) => event.preventDefault());
 
 quoteButton.addEventListener('click', async () => {
   const l = selected;
-  if (!l || l.sample || !configs || l.migrated) return;
+  if (!l || l.sample || !configs) return;
   clearTradeQuote();
   const request = quoteRequest;
   quoteButton.disabled = true;
   tradeStatus.textContent = 'Reading the live pool…';
   try {
-    const { quoteDevnetTrade, formatTokenAmount } = await import('./trade');
+    const { quoteDevnetTrade, quoteGraduatedTrade, formatTokenAmount } = await import('./trade');
     const side = tradeSide();
     const amountIn = $<HTMLInputElement>('trade-amount').value.trim();
     const slippage = Number($<HTMLSelectElement>('trade-slippage').value);
-    const quote = await quoteDevnetTrade(rpcUrl, l.pool, l.config, l.fee, l.creatorFeeShare, l.curve, side, amountIn, slippage);
-    if (request !== quoteRequest || selected?.pool !== quote.pool) return;
+    const quote = await (l.migrated ? quoteGraduatedTrade : quoteDevnetTrade)(rpcUrl, l.pool, l.config, l.fee, l.creatorFeeShare, l.curve, side, amountIn, slippage);
+    // A graduated quote names the DAMM v2 pool, so match on the token, not the curve pool.
+    if (request !== quoteRequest || selected?.mint !== quote.mint) return;
     acceptedQuote = quote;
     const unit = side === 'buy' ? l.symbol : 'SOL';
     const decimals = side === 'buy' ? 6 : 9;

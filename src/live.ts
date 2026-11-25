@@ -1,6 +1,8 @@
 import { DynamicBondingCurveClient } from '@meteora-ag/dynamic-bonding-curve-sdk';
 import { Connection, PublicKey, type ParsedTransactionWithMeta, type TokenBalance } from '@solana/web3.js';
 import { getSplAssetVaultAddress } from '@heliuslabs/spr/addresses';
+import { CP_AMM_PROGRAM_ID } from '@meteora-ag/cp-amm-sdk';
+import { findGraduatedPool } from './trade';
 
 const WSOL = 'So11111111111111111111111111111111111111112';
 const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
@@ -9,6 +11,8 @@ export type LiveTrade = { signature: string; time?: number; side: 'buy' | 'sell'
 export type LivePool = {
   quoteReserveSol: number; baseReserveTokens: number; baseVault: string; quoteVault: string; creator: string; migrated: boolean;
   creatorFeeSol: number; totalFeesSol: number;
+  /** Set once the token has graduated: its Meteora DAMM v2 pool. */
+  amm?: { pool: string; priceSol: number; liquiditySol: number; liquidityTokens: number };
 };
 export type Holder = { owner: string; tokenAccount: string; amount: number; pct: number; label?: 'curve' | 'amm' | 'creator' | 'private' | 'you' };
 /** Meteora DAMM v2 pool authority: graduated liquidity sits in token accounts it owns. */
@@ -64,15 +68,33 @@ export async function loadLive(rpcUrl: string, poolAddress: string, mint: string
     baseVault, quoteVault, creator: ps.creator.toBase58(), migrated: ps.isMigrated !== 0, creatorFeeSol, totalFeesSol,
   };
 
-  const signatures = (await connection.getSignaturesForAddress(poolKey, { limit }, 'confirmed')).filter((s) => !s.err);
-  const programId = client.program.programId.toBase58();
   const trades: LiveTrade[] = [];
-  // The site's RPC proxy takes at most five calls per batch.
-  for (let i = 0; i < signatures.length; i += 5) {
-    const chunk = signatures.slice(i, i + 5);
-    const txs = await connection.getParsedTransactions(chunk.map((s) => s.signature), { maxSupportedTransactionVersion: 0, commitment: 'confirmed' });
-    txs.forEach((tx, j) => { const t = decodeSwap(tx, chunk[j].signature, poolAddress, baseVault, quoteVault, mint, programId); if (t) trades.push(t); });
+  /** Swaps against one pool, decoded from its two vault balances. */
+  async function swapsOn(address: PublicKey, tokenVault: string, solVault: string, programId: string) {
+    const signatures = (await connection.getSignaturesForAddress(address, { limit }, 'confirmed')).filter((s) => !s.err);
+    // The site's RPC proxy takes at most five calls per batch.
+    for (let i = 0; i < signatures.length; i += 5) {
+      const chunk = signatures.slice(i, i + 5);
+      const txs = await connection.getParsedTransactions(chunk.map((s) => s.signature), { maxSupportedTransactionVersion: 0, commitment: 'confirmed' });
+      txs.forEach((tx, j) => { const t = decodeSwap(tx, chunk[j].signature, address.toBase58(), tokenVault, solVault, mint, programId); if (t) trades.push(t); });
+    }
   }
+  await swapsOn(poolKey, baseVault, quoteVault, client.program.programId.toBase58());
+  if (pool.migrated) {
+    try {
+      const { pool: ammPool, state: amm } = await findGraduatedPool(connection, new PublicKey(mint));
+      const aIsToken = amm.tokenAMint.toBase58() === mint;
+      const tokenVault = (aIsToken ? amm.tokenAVault : amm.tokenBVault).toBase58();
+      const solVault = (aIsToken ? amm.tokenBVault : amm.tokenAVault).toBase58();
+      // sqrtPrice is Q64.64 of B per A in raw units.
+      const raw = (Number(amm.sqrtPrice.toString()) / 2 ** 64) ** 2;
+      const priceSol = aIsToken ? (raw * 1e6) / 1e9 : 1e6 / (raw * 1e9);
+      const [sv, tv] = await Promise.all([connection.getTokenAccountBalance(new PublicKey(solVault)), connection.getTokenAccountBalance(new PublicKey(tokenVault))]);
+      pool.amm = { pool: ammPool.toBase58(), priceSol, liquiditySol: Number(sv.value.amount) / 1e9, liquidityTokens: Number(tv.value.amount) / 1e6 };
+      await swapsOn(ammPool, tokenVault, solVault, CP_AMM_PROGRAM_ID.toBase58());
+    } catch { /* graduated pool reads are optional */ }
+  }
+  trades.sort((a, b) => (b.time || 0) - (a.time || 0));
   return { pool, trades };
 }
 
