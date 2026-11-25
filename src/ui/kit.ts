@@ -137,3 +137,35 @@ export function toast(html: string, timeout = 5200) {
 }
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** The hue a token's generated art uses, so its card can carry the same colour. */
+export function tokenHue(seed: string) {
+  const random = rng(hashSeed(seed));
+  return hues[Math.floor(random() * hues.length)];
+}
+
+/** Small bonding curve with the token's position on it. */
+export function miniCurve(progress: number, migrated: boolean) {
+  const W = 280, H = 64, L = 6, R = 10, T = 10, B = 8;
+  const k = 0.25, p = (s: number) => Math.pow(1 + k * s, 2), p0 = p(0), p10 = p(10);
+  const X = (s: number) => L + (s / 10) * (W - L - R);
+  const Y = (s: number) => T + (1 - (p(s) - p0) / (p10 - p0)) * (H - T - B);
+  const raised = migrated ? 10 : Math.min(10, Math.max(0, progress * 10));
+  const pts = (to: number) => Array.from({ length: 41 }, (_, i) => (i / 40) * to).map((s) => `${X(s).toFixed(1)},${Y(s).toFixed(1)}`).join(' ');
+  const mx = X(raised), my = Y(raised), id = `mc${Math.round(progress * 1000)}${migrated ? 'g' : ''}`;
+  return `<svg class="lc-curve" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f2e9" stop-opacity=".22"/><stop offset="1" stop-color="#f4f2e9" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="rgba(240,239,234,.1)"/>
+    <line x1="${X(10)}" y1="${T - 4}" x2="${X(10)}" y2="${H - B}" stroke="rgba(240,239,234,.18)" stroke-dasharray="2 3"/>
+    <polyline points="${pts(10)}" fill="none" stroke="rgba(240,239,234,.2)" stroke-dasharray="2 4"/>
+    ${raised > 0 ? `<polygon points="${X(0)},${H - B} ${pts(raised)} ${mx},${H - B}" fill="url(#${id})"/><polyline points="${pts(raised)}" fill="none" stroke="#f4f2e9" stroke-width="1.6" stroke-linecap="round"/>` : ''}
+    <circle class="lc-dot-halo" cx="${mx}" cy="${my}" r="9" fill="rgba(244,242,233,.12)"/>
+    <circle cx="${mx}" cy="${my}" r="4" fill="#f4f2e9"/>
+  </svg>`;
+}
+
+/** Larger moon for the card corner: lit fraction is curve progress. */
+export function moonDisc(p: number, size = 36) {
+  const c = size / 2, r = c - 1.5;
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${r}" fill="#0c0c0f" stroke="rgba(240,239,234,.28)"/><path d="${moonPath(c, c, r - 0.5, p)}" fill="#f4f2e9"/></svg>`;
+}

@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer';
 import type { TradeQuote } from './trade';
 import { mountHero } from './ui/hero';
-import { ago, artSquare, badge, compact, countUp, escapeHtml, fmt, moonPath, short, tokenArt, toast } from './ui/kit';
+import { ago, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonDisc, moonPath, short, tokenHue, toast } from './ui/kit';
 import { isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 
@@ -68,37 +68,38 @@ function statusBadge(l: Launch) {
 
 function card(l: Launch, index: number) {
   const el = document.createElement('article');
-  el.className = `launch-card${selected?.mint === l.mint ? ' selected' : ''}`;
+  const hot = !l.migrated && l.progress >= 0.85;
+  el.className = `lc${hot ? ' hot' : ''}${l.migrated ? ' done' : ''}${selected?.mint === l.mint ? ' selected' : ''}`;
   el.style.setProperty('--i', String(index));
-  const art = document.createElement('div');
-  art.className = 'card-art';
-  art.innerHTML = l.image ? `<img class="art art-blur" src="${encodeURI(l.image)}" alt="" loading="lazy" /><img class="art art-fit" src="${encodeURI(l.image)}" alt="" loading="lazy" />` : tokenArt(l.mint);
-  const tags = document.createElement('div');
-  tags.className = 'card-tags';
-  tags.append(statusBadge(l));
-  if (l.sample) tags.append(badge('sample', 'Sample'));
-  const fee = document.createElement('span');
-  fee.className = 'badge fee-chip';
-  fee.textContent = `${l.fee}% fee`;
-  art.append(tags, fee);
-  const body = document.createElement('div');
-  body.className = 'card-body';
-  const raised = raisedSol(l);
-  body.innerHTML = `
-    <div class="card-title"><strong>${escapeHtml(l.name)}</strong><span>$${escapeHtml(l.symbol)}</span></div>
-    <div class="card-figure"><strong>${l.migrated ? '10' : fmt(raised, 2)}<span class="unit">SOL</span></strong><span>${l.migrated ? 'curve complete' : 'raised of 10'}</span></div>
-    <div class="progress" style="--p: ${Math.min(1, l.progress)}; --i: ${index}"><i></i></div>
-    <div class="card-stats">
-      <div><span>Trades</span><b>${l.tradeCount ?? '—'}</b></div>
-      <div><span>Volume</span><b>${l.volumeSol !== undefined ? `${fmt(l.volumeSol, 2)} SOL` : '—'}</b></div>
-      <div><span>Creator</span><b>${l.creatorFeeShare}%</b></div>
+  if (!l.image) el.style.setProperty('--hue', String(tokenHue(l.mint)));
+  const raised = l.migrated ? 10 : raisedSol(l);
+  const pct = Math.round((l.migrated ? 1 : l.progress) * 100);
+  const last = [...l.trades].filter((t) => t.time).sort((a, b) => b.time! - a.time!)[0];
+  const avatar = l.image ? `<img src="${encodeURI(l.image)}" alt="" />` : artSquare(l.mint);
+  const fresh = isNew(l) ? '<span class="lc-new"><span class="radar" aria-hidden="true"></span>New</span>' : '';
+  const stage = l.migrated ? 'Graduated' : hot ? 'Graduating soon' : l.progress === 0 ? 'No trades yet' : 'On the curve';
+  el.innerHTML = `
+    <div class="lc-head">
+      <div class="lc-avatar">${avatar}</div>
+      <div class="lc-id">
+        <strong>${escapeHtml(l.name)}</strong>
+        <span><span class="mono">$${escapeHtml(l.symbol)}</span>${l.createdAt ? ` · ${ago(l.createdAt).replace(' ago', '')}` : ''}${fresh}</span>
+      </div>
+      <div class="lc-moon" title="${pct}% of the curve filled">${moonDisc(l.migrated ? 1 : l.progress)}<b>${l.migrated ? 'Full' : `${pct}%`}</b></div>
     </div>
-    <div class="card-foot"><span>${l.createdAt ? `Launched ${ago(l.createdAt)}` : 'On devnet'}</span><span class="view">View <span class="arrow">→</span></span></div>`;
-  const link = document.createElement('a');
-  link.className = 'card-link';
-  link.href = `#/token/${encodeURIComponent(l.mint)}`;
-  link.setAttribute('aria-label', `${l.name}${l.sample ? ' (sample)' : ''}`);
-  el.append(art, body, link);
+    <div class="lc-chart">${miniCurve(l.progress, l.migrated)}<span class="lc-stage">${stage}</span></div>
+    <div class="lc-raise"><strong>${fmt(raised, 2)}<span class="unit">SOL</span></strong><span>${l.migrated ? 'moved to DAMM v2' : `${fmt(10 - raised, 2)} SOL to graduate`}</span></div>
+    <dl class="lc-stats">
+      <div><dt>Volume</dt><dd>${l.volumeSol !== undefined ? fmt(l.volumeSol, 2) : '—'}</dd></div>
+      <div><dt>Trades</dt><dd>${l.tradeCount ?? '—'}</dd></div>
+      <div><dt>Fee</dt><dd>${l.fee}%</dd></div>
+      <div><dt>Creator</dt><dd>${l.creatorFeeShare}%</dd></div>
+    </dl>
+    <div class="lc-foot">
+      ${last ? `<span class="lc-last"><i class="${last.side}"></i>${last.side === 'buy' ? 'Bought' : 'Sold'} ${fmt(last.sol)} SOL · ${ago(last.time!)}</span>` : '<span class="lc-last faint">Waiting for the first trade</span>'}
+      ${l.sample ? '<span class="lc-sample">Sample</span>' : '<span class="lc-onchain">On-chain</span>'}
+    </div>
+    <a class="card-link" href="#/token/${encodeURIComponent(l.mint)}" aria-label="${escapeHtml(l.name)}${l.sample ? ' (sample)' : ''}"></a>`;
   return el;
 }
 
