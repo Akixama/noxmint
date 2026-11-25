@@ -1,6 +1,7 @@
 import { Buffer } from 'buffer';
 import type { TradeQuote } from './trade';
 import { mountHero } from './ui/hero';
+import { mountDiscoverScene, mountHowScene, mountLaunchScene, mountPortfolioScene } from './ui/scenes';
 import { ago, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonDisc, moonPath, short, tokenHue, toast } from './ui/kit';
 import { isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
@@ -588,7 +589,14 @@ $('privacy-read-button').addEventListener('click', async () => {
 
 // ---------- Boot ----------
 
-document.querySelectorAll<HTMLCanvasElement>('canvas[data-hero]').forEach((canvas) => mountHero(canvas, canvas.dataset.hero === 'quiet'));
+document.querySelectorAll<HTMLCanvasElement>('canvas[data-hero]').forEach((canvas) => {
+  const scene = canvas.dataset.hero;
+  if (scene === 'discover') mountDiscoverScene(canvas, () => allLaunches().map((l) => (l.migrated ? 1 : l.progress)));
+  else if (scene === 'launch') mountLaunchScene(canvas);
+  else if (scene === 'portfolio') mountPortfolioScene(canvas);
+  else if (scene === 'how') mountHowScene(canvas);
+  else mountHero(canvas, false);
+});
 requestAnimationFrame(() => $('home-hero').classList.add('hero-ready'));
 const header = $('site-header');
 addEventListener('scroll', () => header.classList.toggle('scrolled', scrollY > 8), { passive: true });
