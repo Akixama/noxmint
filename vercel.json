@@ -3,6 +3,25 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "functions": { "api/reindex.mjs": { "maxDuration": 300, "includeFiles": "public/devnet-configs.json" } },
-  "crons": [{ "path": "/api/reindex", "schedule": "0 3 * * *" }]
+  "functions": {
+    "api/reindex.mjs": {
+      "maxDuration": 300,
+      "includeFiles": "public/devnet-configs.json"
+    },
+    "api/spr.ts": {
+      "maxDuration": 120
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/reindex",
+      "schedule": "0 3 * * *"
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/spr/:path*",
+      "destination": "/api/spr?path=:path*"
+    }
+  ]
 }

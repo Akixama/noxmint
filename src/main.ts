@@ -2,7 +2,7 @@ import { Buffer } from 'buffer';
 import type { TradeQuote } from './trade';
 import { mountHero } from './ui/hero';
 import { mountDiscoverScene, mountHowScene, mountLaunchScene, mountPortfolioScene } from './ui/scenes';
-import { ago, amount, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonDisc, moonPath, short, tiny, tokenHue, toast, usd } from './ui/kit';
+import { ago, amount, artSquare, badge, compact, countUp, escapeHtml, fmt, miniCurve, moonPath, short, tiny, tokenHue, toast, usd } from './ui/kit';
 import { SUPPLY, curveBuy, curveMcap, curveSell, isNew, raisedSol, sampleDataOn, sampleLaunches, type Launch, type Trade } from './ui/data';
 import type { ChartMode, ChartStyle, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
@@ -82,12 +82,11 @@ function card(l: Launch, index: number) {
   el.className = `lc${hot ? ' hot' : ''}${l.migrated ? ' done' : ''}${selected?.mint === l.mint ? ' selected' : ''}`;
   el.style.setProperty('--i', String(index));
   if (!l.image) el.style.setProperty('--hue', String(tokenHue(l.mint)));
-  const raised = l.migrated ? 10 : raisedSol(l);
   const pct = Math.round((l.migrated ? 1 : l.progress) * 100);
   const last = [...l.trades].filter((t) => t.time).sort((a, b) => b.time! - a.time!)[0];
   const avatar = l.image ? `<img src="${encodeURI(l.image)}" alt="" />` : artSquare(l.mint);
   const fresh = isNew(l) ? '<span class="lc-new"><span class="radar" aria-hidden="true"></span>New</span>' : '';
-  const stage = l.migrated ? 'Graduated' : hot ? 'Graduating soon' : l.progress === 0 ? 'No trades yet' : 'On the curve';
+  const change = changePct(l);
   el.innerHTML = `
     <div class="lc-head">
       <div class="lc-avatar">${avatar}</div>
@@ -95,19 +94,20 @@ function card(l: Launch, index: number) {
         <strong>${escapeHtml(l.name)}</strong>
         <span><span class="mono">$${escapeHtml(l.symbol)}</span>${l.createdAt ? ` · ${ago(l.createdAt).replace(' ago', '')}` : ''}${fresh}</span>
       </div>
-      <div class="lc-moon" aria-label="${pct}% of the curve filled">${moonDisc(l.migrated ? 1 : l.progress)}<b>${l.migrated ? 'Full' : `${pct}%`}</b></div>
+      ${l.sample ? '<span class="lc-sample">Sample</span>' : ''}
     </div>
-    <div class="lc-chart">${miniCurve(l.progress, l.migrated)}<span class="lc-stage">${stage}</span></div>
-    <div class="lc-raise"><strong>${fmt(raised, 2)}<span class="unit">SOL</span></strong><span>${l.migrated ? 'moved to DAMM v2' : `${fmt(10 - raised, 2)} SOL to graduate`}</span></div>
+    <div class="lc-raise">
+      <div><span>${l.migrated ? 'Market cap at graduation' : 'Market cap'}</span><strong>${money(spotMcap(l))}</strong></div>
+      ${change === null ? '' : `<span class="lc-chg ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '+' : ''}${change.toFixed(0)}%</span>`}
+    </div>
+    <div class="lc-chart">${miniCurve(l.progress, l.migrated)}<span class="lc-stage">${l.migrated ? 'Graduated' : `${pct}% bonded`}</span></div>
     <dl class="lc-stats">
-      <div><dt>Volume</dt><dd>${l.volumeSol !== undefined ? fmt(l.volumeSol, 2) : '—'}</dd></div>
+      <div><dt>Volume</dt><dd>${l.volumeSol !== undefined ? money(l.volumeSol) : '—'}</dd></div>
       <div><dt>Trades</dt><dd>${l.tradeCount ?? '—'}</dd></div>
       <div><dt>Fee</dt><dd>${l.fee}%</dd></div>
-      <div><dt>Creator</dt><dd>${l.creatorFeeShare}%</dd></div>
     </dl>
     <div class="lc-foot">
-      ${last ? `<span class="lc-last"><i class="${last.side}"></i>${last.side === 'buy' ? 'Bought' : 'Sold'} ${fmt(last.sol)} SOL · ${ago(last.time!)}</span>` : '<span class="lc-last faint">Waiting for the first trade</span>'}
-      ${l.sample ? '<span class="lc-sample">Sample</span>' : '<span class="lc-onchain">On-chain</span>'}
+      ${last ? `<span class="lc-last"><i class="${last.side}"></i>${last.side === 'buy' ? 'Bought' : 'Sold'} ${money(last.sol)} · ${ago(last.time!)}</span>` : '<span class="lc-last faint">Waiting for the first trade</span>'}
     </div>
     <a class="card-link" href="#/token/${encodeURIComponent(l.mint)}" aria-label="${escapeHtml(l.name)}${l.sample ? ' (sample)' : ''}"></a>`;
   return el;
@@ -211,6 +211,10 @@ const showUsd = () => chartCur === 'usd' && solUsd !== null;
 /** A SOL amount in the viewer's chosen currency. */
 const money = (sol: number) => (showUsd() ? usd(sol * solUsd!) : `${fmt(sol, 2)} SOL`);
 const moneyAlt = (sol: number) => (showUsd() ? `${fmt(sol, 2)} SOL` : solUsd ? usd(sol * solUsd) : '');
+const changePct = (l: Launch) => {
+  const first = firstPrice(l);
+  return first ? (curveMcap(l.migrated ? 10 : raisedSol(l)) / SUPPLY / first - 1) * 100 : null;
+};
 const firstPrice = (l: Launch) => {
   const first = [...l.trades].filter((t) => t.time && t.tokens > 0).sort((a, b) => a.time! - b.time!)[0];
   return first ? first.sol / first.tokens : null;
@@ -296,21 +300,6 @@ function updateSwapButton() {
   quoteButton.hidden = !l || l.sample || l.migrated || !configs;
 }
 
-function renderChecks(l: Launch) {
-  const checks: Array<['pass' | 'info' | 'wait', string, string]> = [
-    [l.sample ? 'info' : 'pass', 'Curve config', l.sample ? 'Sample' : 'Verified on-chain'],
-    ['pass', 'Supply', '1B fixed · mint revoked'],
-    ['pass', 'Trading fee', `${l.fee}% each way, fixed`],
-    ['pass', 'Fee split', `${l.creatorFeeShare}% creator · ${100 - l.creatorFeeShare}% Noxmint`],
-    [l.migrated ? 'pass' : 'wait', 'Graduation', l.migrated ? 'Done · DAMM v2' : `at 10 SOL · ${Math.round(l.progress * 100)}% there`],
-    ['pass', 'LP after graduation', '100% locked forever'],
-    ['wait', 'Private holdings', 'In development'],
-  ];
-  const icon = { pass: '<svg viewBox="0 0 16 16"><path d="m4 8.5 2.5 2.5L12 5.5"/></svg>', wait: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5"/></svg>', info: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" stroke-dasharray="2 2"/></svg>' };
-  $('checks').innerHTML = checks.map(([kind, label, value]) => `<div class="check ${kind}"><i>${icon[kind]}</i><span>${label}</span><b>${value}</b></div>`).join('');
-  $('checks-score').textContent = `${checks.filter((c) => c[0] === 'pass').length} of ${checks.length} in place`;
-}
-
 function renderToken(mint: string) {
   const l = findLaunch(mint);
   if (!l) {
@@ -328,6 +317,7 @@ function renderToken(mint: string) {
   const meta = $('token-meta');
   meta.replaceChildren(statusBadge(l));
   if (l.sample) meta.append(badge('sample', 'Sample'));
+  else { const v = document.createElement('a'); v.className = 'tk-verified'; v.href = '#rules'; v.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 8.5 2.5 2.5L12 5.5"/></svg>Verified config'; v.addEventListener('click', (e) => { e.preventDefault(); document.querySelector<HTMLButtonElement>('[data-tab="rules"]')?.click(); document.querySelector('.term .tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); meta.append(v); }
   if (!l.sample) {
     const copy = document.createElement('button');
     copy.type = 'button'; copy.className = 'copy'; copy.setAttribute('aria-label', 'Copy mint address');
@@ -360,8 +350,9 @@ function renderToken(mint: string) {
   // Stat cards
   const raised = l.migrated ? 10 : raisedSol(l);
   const buys = l.trades.filter((t) => t.side === 'buy').length;
-  $('stat-mcap').textContent = money(mcap);
-  $('stat-mcap-sub').textContent = moneyAlt(mcap);
+  const lastTrade = [...l.trades].filter((t) => t.time).sort((a, b) => b.time! - a.time!)[0];
+  $('stat-last').textContent = lastTrade ? `${lastTrade.side === 'buy' ? 'Buy' : 'Sell'} ${money(lastTrade.sol)}` : '—';
+  $('stat-last-sub').textContent = lastTrade ? ago(lastTrade.time!) : 'no trades yet';
   $('trade-stat-volume').textContent = l.volumeSol !== undefined ? money(l.volumeSol) : '—';
   $('stat-volume-sub').textContent = l.volumeSol !== undefined ? moneyAlt(l.volumeSol) : '';
   $('trade-stat-swaps').textContent = l.tradeCount !== undefined ? String(l.tradeCount) : '—';
@@ -405,17 +396,6 @@ function renderToken(mint: string) {
   $<HTMLAnchorElement>('graduated-explorer').href = `https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet`;
   $('trade-status').textContent = l.sample || l.migrated ? '' : 'Trades are public on devnet. Check the minimum before you sign.';
   renderSwapEstimate();
-  renderChecks(l);
-
-  // Timeline
-  const firstTrade = l.trades.length ? Math.min(...l.trades.filter((t) => t.time).map((t) => t.time!)) : undefined;
-  const steps: Array<[boolean, string, string]> = [
-    [true, 'Launched', l.createdAt ? ago(l.createdAt) : 'devnet'],
-    [!!firstTrade || (l.tradeCount || 0) > 0, 'First trade', firstTrade ? ago(firstTrade) : '—'],
-    [l.migrated, 'Graduated at 10 SOL', l.migrated ? 'done' : `${Math.round(l.progress * 100)}%`],
-    [l.migrated, 'Liquidity locked in DAMM v2', l.migrated ? 'permanent' : 'after graduation'],
-  ];
-  $('timeline').innerHTML = steps.map(([done, label, meta]) => `<div class="${done ? 'done' : ''}"><i></i><span>${label}</span><small>${meta}</small></div>`).join('');
 }
 
 function renderPortfolio() {
@@ -430,7 +410,7 @@ function renderRows() {
     ['Launch', 'Pick a name, a picture and a 2–4% fee. One billion tokens are minted and the mint authority is revoked.', badge('curve', 'New moon', 0.04)],
     ['Trade on the curve', 'Anyone can buy and sell from the first second. The price rises as SOL comes in, and every trade is public.', badge('curve', 'Waxing', 0.5)],
     ['Graduate', 'At 10 SOL the pool moves to Meteora DAMM v2 and its liquidity is locked for good. The creator keeps 80% of fees.', badge('graduated', 'Full moon')],
-    ['Hold unseen', 'Move tokens into a Privacy Rings balance. The amount is encrypted; only your viewing key can read it.', badge('planned', 'In development')],
+    ['Hold unseen', 'Move tokens into your Privacy Rings balance on the Portfolio page. What you hold and send privately is encrypted; only keys opened in your browser can read it.', badge('built', 'Live on devnet')],
   ];
   const rows = (target: string, list: typeof steps) => $(target).replaceChildren(...list.map(([title, text, b], i) => {
     const row = document.createElement('div'); row.className = 'row';
@@ -442,7 +422,7 @@ function renderRows() {
   rows('status-rows', [
     ['Product and market', 'Launch flow, market, token pages and the devnet index are live.', badge('built', 'Built')],
     ['Meteora devnet integration', 'Launch, trades, fee claims and graduation verified on devnet. Browser-wallet tests remain.', badge('curve', 'Wallet tests left', 0.8)],
-    ['Private holding', 'Reading a Privacy Rings balance works. Deposit, transfer and withdraw are next.', badge('curve', 'Balance read only', 0.3)],
+    ['Private holding', 'Create a private balance, move SOL or launch tokens in, send privately and move out. Tested on devnet; browser wallets must sign Solana version 1 transactions.', badge('built', 'Live on devnet')],
     ['Mainnet', 'After end-to-end tests, dependency fixes and an independent security review.', badge('gated', 'Gated')],
   ]);
 }
@@ -625,7 +605,7 @@ async function loadSolPrice() {
     if (json?.usd && json.usd > 1) {
       const changed = solUsd === null;
       solUsd = json.usd;
-      if (changed && currentPage.startsWith('token/') && selected) renderToken(selected.mint);
+      if (changed) render();
     }
   } catch { /* keep showing SOL */ }
 }
@@ -777,25 +757,220 @@ $('deploy-button').addEventListener('click', async () => {
   } finally { button.disabled = false; }
 });
 
-// ---------- Private balance ----------
+// ---------- Private balance (Privacy Rings) ----------
+
+type PrivacyModule = typeof import('./privacy');
+type PublicHolding = { amount: bigint; decimals: number; account?: string };
+let priv: import('./privacy').PrivateSession | null = null;
+let privacyModule: PrivacyModule | null = null;
+let privPublic = new Map<string, PublicHolding>();
+let privBusy = false;
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+
+const privAction = () => ((document.querySelector('input[name="priv-action"]:checked') as HTMLInputElement | null)?.value || 'deposit') as 'deposit' | 'send' | 'withdraw';
+const isSol = (mint: string) => mint === privacyModule?.SOL_MINT;
+function assetInfo(mint: string) {
+  if (isSol(mint)) return { symbol: 'SOL', name: 'Solana', decimals: 9 };
+  const launch = realLaunches().find((l) => l.mint === mint);
+  return { symbol: launch?.symbol || short(mint), name: launch?.name || 'Token', decimals: privPublic.get(mint)?.decimals ?? 6 };
+}
+function toUnits(text: string, decimals: number) {
+  const clean = text.trim().replace(/,/g, '');
+  if (!/^\d*(\.\d*)?$/.test(clean) || clean === '' || clean === '.') return null;
+  const [whole, frac = ''] = clean.split('.');
+  if (frac.length > decimals) return null;
+  return BigInt(whole || '0') * 10n ** BigInt(decimals) + BigInt((frac + '0'.repeat(decimals)).slice(0, decimals) || '0');
+}
+function fromUnits(raw: bigint, decimals: number, digits = 4) {
+  const base = 10n ** BigInt(decimals);
+  const whole = raw / base;
+  const frac = (raw % base).toString().padStart(decimals, '0').slice(0, digits).replace(/0+$/, '');
+  return `${whole.toLocaleString('en-US')}${frac ? `.${frac}` : ''}`;
+}
+
+async function rpc<T>(method: string, params: unknown[]): Promise<T> {
+  const response = await fetch(rpcUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const json = await response.json() as { result?: T; error?: { message: string } };
+  if (json.error || json.result === undefined) throw new Error(json.error?.message || `${method} failed`);
+  return json.result;
+}
+
+/** Public SOL and SPL balances, so Move in knows what can be deposited and from which token account. */
+async function loadPublicHoldings(owner: string) {
+  const next = new Map<string, PublicHolding>();
+  const lamports = await rpc<{ value: number }>('getBalance', [owner, { commitment: 'confirmed' }]);
+  if (privacyModule) next.set(privacyModule.SOL_MINT, { amount: BigInt(lamports.value), decimals: 9 });
+  type Parsed = { value: Array<{ pubkey: string; account: { data: { parsed: { info: { mint: string; tokenAmount: { amount: string; decimals: number } } } } } }> };
+  const tokens = await rpc<Parsed>('getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+  for (const { pubkey, account } of tokens.value) {
+    const { mint, tokenAmount } = account.data.parsed.info;
+    const amount = BigInt(tokenAmount.amount);
+    // A deposit draws from one token account, so use the largest one for this mint.
+    if (amount > (next.get(mint)?.amount ?? -1n)) next.set(mint, { amount, decimals: tokenAmount.decimals, account: pubkey });
+  }
+  privPublic = next;
+}
+
+function renderPrivate() {
+  const section = $('priv');
+  section.hidden = !priv;
+  if (!priv || !privacyModule) return;
+  const held = priv.holdings();
+  const privateByMint = new Map(held.map((h) => [h.mint, h.amount]));
+  const known = new Set(realLaunches().map((l) => l.mint));
+  const mints = [privacyModule.SOL_MINT, ...new Set([...held.map((h) => h.mint), ...[...privPublic.keys()].filter((m) => known.has(m))])].filter((m, i, a) => a.indexOf(m) === i);
+
+  // Summary card
+  const solPrivate = privateByMint.get(privacyModule.SOL_MINT) ?? 0n;
+  const tokenCount = held.filter((h) => !isSol(h.mint)).length;
+  $('private-balance').innerHTML = priv.registered ? `${fromUnits(solPrivate, 9)}<span class="unit">SOL${tokenCount ? ` + ${tokenCount} token${tokenCount === 1 ? '' : 's'}` : ''}</span>` : 'Not created yet';
+  $('privacy-status').textContent = priv.registered ? 'Open in this browser. Lock it when you are done.' : 'This wallet has no private balance yet. Create one below.';
+  $('privacy-read-button').hidden = true;
+
+  // Holdings
+  $('priv-holdings').innerHTML = mints.map((mint) => {
+    const info = assetInfo(mint);
+    const p = privateByMint.get(mint) ?? 0n;
+    const pub = privPublic.get(mint)?.amount ?? 0n;
+    return `<tr><td><b>${escapeHtml(info.symbol)}</b> <span class="faint">${escapeHtml(info.name)}</span></td><td>${p > 0n ? `<span class="veil-chip">${fromUnits(p, info.decimals)}</span>` : '<span class="faint">0</span>'}</td><td>${fromUnits(pub, info.decimals)}</td></tr>`;
+  }).join('');
+  $('priv-updated').textContent = `Synced ${new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+  $('priv-register').hidden = priv.registered;
+
+  // Action form
+  const action = privAction();
+  const choices = action === 'deposit' ? mints.filter((m) => (privPublic.get(m)?.amount ?? 0n) > 0n) : mints.filter((m) => (privateByMint.get(m) ?? 0n) > 0n);
+  const select = $<HTMLSelectElement>('priv-asset');
+  const current = select.value;
+  select.innerHTML = (choices.length ? choices : [privacyModule.SOL_MINT]).map((m) => `<option value="${m}">${escapeHtml(assetInfo(m).symbol)}</option>`).join('');
+  if (choices.includes(current)) select.value = current;
+  select.dispatchEvent(new Event('change'));
+  const mint = select.value;
+  const info = assetInfo(mint);
+  const available = action === 'deposit' ? (privPublic.get(mint)?.amount ?? 0n) : (privateByMint.get(mint) ?? 0n);
+  $('priv-unit').textContent = info.symbol;
+  $('priv-avail').textContent = `${fromUnits(available, info.decimals)} ${info.symbol}`;
+  $('priv-recipient-field').hidden = action === 'deposit';
+  $<HTMLInputElement>('priv-recipient').placeholder = action === 'withdraw' ? `Your wallet (${short(priv.owner)})` : 'A wallet with a private balance';
+  $('priv-hint').textContent = {
+    deposit: 'Moves tokens from your public wallet into your encrypted balance. The deposit itself is public; what you do with it afterwards is not.',
+    send: 'Pays another private balance. The amount, the token and who you paid stay encrypted on-chain.',
+    withdraw: 'Moves tokens back to a public address. The amount and the address you send to are visible on-chain.',
+  }[action];
+  const label = { deposit: 'Move in', send: 'Send privately', withdraw: 'Move out' }[action];
+  const submit = $<HTMLButtonElement>('priv-submit');
+  submit.textContent = !priv.registered ? 'Create your private balance first' : choices.length ? label : action === 'deposit' ? 'Nothing to move in' : 'Nothing private yet';
+  submit.disabled = privBusy || !priv.registered || !choices.length;
+
+  // Activity
+  const rows = priv.activity();
+  const kinds: Record<string, string> = { deposit: 'Moved in', privateTransfer: 'Private transfer', publicWithdrawal: 'Moved out', split: 'Split', merge: 'Merged', ringEntry: 'Ring entry' };
+  $('priv-activity').innerHTML = rows.length ? rows.map((r) => {
+    const i = assetInfo(r.mint);
+    const dir = r.kind === 'privateTransfer' ? (r.direction === 'inbound' ? ' received' : r.direction === 'outbound' ? ' sent' : ' to yourself') : '';
+    return `<div class="priv-row"><span>${kinds[r.kind] || r.kind}${dir}</span><b>${fromUnits(r.amount, i.decimals)} ${escapeHtml(i.symbol)}</b><a class="mono faint" href="https://solscan.io/tx/${encodeURIComponent(r.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(r.signature)} ↗</a></div>`;
+  }).join('') : '<p class="faint" style="margin: 0; font-size: 13px">No private activity yet.</p>';
+}
+
+function phantomProvider() {
+  const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
+  return (w.phantom?.solana || w.solana) as { connect?: () => Promise<{ publicKey: import('@solana/web3.js').PublicKey }>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
+}
 
 $('privacy-read-button').addEventListener('click', async () => {
   const button = $<HTMLButtonElement>('privacy-read-button');
   const status = $('privacy-status');
-  const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
-  const provider = (w.phantom?.solana || w.solana) as { connect?: () => Promise<{ publicKey: import('@solana/web3.js').PublicKey }>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
-  if (!provider?.connect || !provider.signMessage) { status.textContent = 'You need a wallet that can sign messages.'; return; }
+  const provider = phantomProvider();
+  if (!provider?.connect || !provider.signMessage) { status.textContent = 'You need a Solana wallet that can sign messages.'; return; }
   button.disabled = true;
   try {
     const connected = await provider.connect();
-    status.textContent = 'Approve the viewing-key message in your wallet…';
-    const { readPrivateBalance } = await import('./privacy');
-    const result = await readPrivateBalance({ publicKey: connected.publicKey, signMessage: provider.signMessage.bind(provider) }, rpcUrl);
-    $('private-balance').innerHTML = result.registered ? `${(Number(result.lamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })}<span class="unit">SOL</span>` : 'Not registered';
-    status.textContent = result.registered ? 'Decrypted in this browser only. Sign again to refresh.' : 'This wallet has no Privacy Rings registration on devnet yet.';
+    status.textContent = 'Approve the key message in your wallet. It only unlocks your private balance in this browser.';
+    privacyModule ??= await import('./privacy');
+    priv = await privacyModule.openPrivateSession({ publicKey: connected.publicKey, signMessage: provider.signMessage.bind(provider) }, rpcUrl, `${location.origin}/api/spr`);
+    status.textContent = 'Reading balances…';
+    await loadPublicHoldings(priv.owner);
+    renderPrivate();
+    $('priv').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : 'Private balance could not be read.';
+    status.textContent = error instanceof Error ? error.message : 'Private balance could not be opened.';
   } finally { button.disabled = false; }
+});
+
+function lockPrivate() {
+  priv?.close();
+  priv = null;
+  $('priv').hidden = true;
+  $('private-balance').innerHTML = '<span class="veil">Encrypted</span>';
+  $('privacy-status').textContent = 'Locked. Sign one message to open it again.';
+  $('privacy-read-button').hidden = false;
+}
+$('priv-lock').addEventListener('click', lockPrivate);
+addEventListener('noxmint:wallet', () => { if (priv && connectedWallet && connectedWallet !== priv.owner) lockPrivate(); });
+
+document.querySelectorAll('input[name="priv-action"]').forEach((el) => el.addEventListener('input', () => { $<HTMLInputElement>('priv-amount').value = ''; $('priv-status').textContent = ''; renderPrivate(); }));
+$('priv-asset').addEventListener('change', () => {
+  if (!priv) return;
+  const mint = $<HTMLSelectElement>('priv-asset').value;
+  const info = assetInfo(mint);
+  const held = new Map(priv.holdings().map((h) => [h.mint, h.amount]));
+  const available = privAction() === 'deposit' ? (privPublic.get(mint)?.amount ?? 0n) : (held.get(mint) ?? 0n);
+  $('priv-unit').textContent = info.symbol;
+  $('priv-avail').textContent = `${fromUnits(available, info.decimals)} ${info.symbol}`;
+});
+$('priv-max').addEventListener('click', () => {
+  if (!priv) return;
+  const mint = $<HTMLSelectElement>('priv-asset').value;
+  const info = assetInfo(mint);
+  const held = new Map(priv.holdings().map((h) => [h.mint, h.amount]));
+  let available = privAction() === 'deposit' ? (privPublic.get(mint)?.amount ?? 0n) : (held.get(mint) ?? 0n);
+  if (privAction() === 'deposit' && isSol(mint)) available = available > 10_000_000n ? available - 10_000_000n : 0n; // keep 0.01 SOL for fees
+  $<HTMLInputElement>('priv-amount').value = fromUnits(available, info.decimals, info.decimals).replace(/,/g, '');
+});
+
+$('priv-register-button').addEventListener('click', async () => {
+  if (!priv || privBusy) return;
+  const button = $<HTMLButtonElement>('priv-register-button');
+  privBusy = true; button.disabled = true;
+  $('priv-status').textContent = 'Approve the registration in your wallet…';
+  try {
+    const signature = await priv.register();
+    toast('<span class="radar"></span><span>Private balance created</span>');
+    $('priv-status').innerHTML = signature ? `Created. <a href="https://solscan.io/tx/${encodeURIComponent(signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>` : 'This wallet was already registered.';
+  } catch (error) {
+    $('priv-status').textContent = error instanceof Error ? error.message : 'Registration failed.';
+  } finally { privBusy = false; button.disabled = false; renderPrivate(); }
+});
+
+$('priv-submit').addEventListener('click', async () => {
+  if (!priv || privBusy) return;
+  const action = privAction();
+  const mint = $<HTMLSelectElement>('priv-asset').value;
+  const info = assetInfo(mint);
+  const amount = toUnits($<HTMLInputElement>('priv-amount').value, info.decimals);
+  const status = $('priv-status');
+  if (!amount || amount <= 0n) { status.textContent = `Enter an amount of ${info.symbol}.`; return; }
+  const held = new Map(priv.holdings().map((h) => [h.mint, h.amount]));
+  const available = action === 'deposit' ? (privPublic.get(mint)?.amount ?? 0n) : (held.get(mint) ?? 0n);
+  if (amount > available) { status.textContent = `You have ${fromUnits(available, info.decimals)} ${info.symbol} available.`; return; }
+  let recipient = $<HTMLInputElement>('priv-recipient').value.trim();
+  if (action === 'withdraw' && !recipient) recipient = priv.owner;
+  if (action !== 'deposit' && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(recipient)) { status.textContent = 'Enter a valid Solana address.'; return; }
+  privBusy = true;
+  renderPrivate();
+  status.textContent = action === 'deposit' ? 'Building the deposit. Approve it in your wallet…' : 'Building the private transaction and its proof. This takes a few seconds, then your wallet asks you to approve…';
+  try {
+    const signature = action === 'deposit'
+      ? await priv.deposit(mint, amount, privPublic.get(mint)?.account)
+      : action === 'send' ? await priv.send(recipient, mint, amount) : await priv.withdraw(recipient, mint, amount);
+    await loadPublicHoldings(priv.owner);
+    $<HTMLInputElement>('priv-amount').value = '';
+    toast(`<span class="radar"></span><span>${{ deposit: 'Moved into', send: 'Sent from', withdraw: 'Moved out of' }[action]} your private balance</span>`);
+    status.innerHTML = `Confirmed on devnet. <a href="https://solscan.io/tx/${encodeURIComponent(signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>`;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'The private transaction failed.';
+    status.textContent = /RECIPIENT_NOT_REGISTERED/.test(message) ? 'That wallet has no private balance yet, so it cannot receive a private transfer. Use Move out to send to a public address.' : message;
+  } finally { privBusy = false; renderPrivate(); }
 });
 
 // ---------- Boot ----------

@@ -41,7 +41,7 @@ The operator-funded smoke pool is [NOXTEST on devnet](https://solscan.io/token/C
 - The form's **Preview your launch** action does not sign or send anything. The separate **Create token on devnet** action requires a compatible wallet, a matching hosted metadata URL, and a live devnet RPC read.
 - The market lists verified devnet pools, including graduated pools. It reads name and ticker from the on-chain token metadata account, along with mint, pool address, fixed fee tier, and curve progress. Search accepts name, ticker, mint, or pool address. Active curve rows open an on-chain terms receipt and a devnet swap panel with a live quote and explicit slippage limit. Graduated rows retain their receipt and indexed history but disable curve trading. The index is a local devnet snapshot, not a production history service.
 - Wallet connection and public devnet balance reads work with a compatible Solana browser wallet.
-- A registered Privacy Rings wallet can sign the SDK derivation message and read its encrypted devnet SOL balance in the browser. The key signature is cleared from memory after the read and no private wallet state is persisted. Registration, deposits, transfers, and withdrawals are not enabled in Noxmint yet.
+- Privacy Rings on devnet: on the Portfolio page a wallet signs the SDK derivation message once to open its private balance. It can then register, move SOL or SPL launch tokens in, send privately to another registered wallet, and move out to any address. Keys stay in memory until the page locks or closes; no private wallet state is persisted. The browser wallet must sign Solana version 1 transactions through Wallet Standard. `/api/spr` forwards indexer and prover calls to the Helius devnet gateway so the API key stays on the server. `npm run smoke:privacy -- --execute` ran registration, SOL and NOXTEST deposits, a private transfer and SOL and NOXTEST withdrawals with the isolated test operator; with `SOLANA_RPC_URL` and `SPR_URL` set to the site, a further withdrawal ran entirely through the site proxies. Deposits and withdrawals are public; private holdings and transfers are encrypted.
 - Operator-funded launch, buy, sell, fee-claim, and DAMM v2 graduation tests passed on devnet; the browser-wallet signing path still needs funded end-to-end testing.
 
 No seed phrase or private key should be entered into this app. No mainnet transactions are implemented.
@@ -51,7 +51,7 @@ No seed phrase or private key should be entered into this app. No mainnet transa
 1. Test launch and swaps with a funded browser wallet.
 2. Increase index freshness beyond the Hobby plan's daily cron and add a full on-chain receipt and DAMM v2 route on every token page.
 3. Exercise the browser-wallet quote, slippage, and signing paths under changing pool conditions.
-4. Add and test Privacy Rings registration, deposit, transfer, and withdrawal with a browser wallet that supports its version 1 transactions.
+4. Test the Privacy Rings flows with a funded browser wallet that signs version 1 transactions (Phantom, Solflare or Backpack on desktop).
 5. Run full devnet tests, dependency review, monitoring, and a deliberate mainnet deployment gate.
 
 The app must not represent a draft as a live launch or a pending privacy feature as available.

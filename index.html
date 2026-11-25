@@ -171,7 +171,7 @@
             <div class="chart-foot"><span id="chart-caption"></span><a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer">Chart: TradingView Lightweight Charts™</a></div>
 
             <div class="tk-stats">
-              <div><span>Market cap</span><strong id="stat-mcap">—</strong><small id="stat-mcap-sub"></small></div>
+              <div><span>Last trade</span><strong id="stat-last">—</strong><small id="stat-last-sub"></small></div>
               <div><span>Volume</span><strong id="trade-stat-volume">—</strong><small id="stat-volume-sub"></small></div>
               <div><span>Trades</span><strong id="trade-stat-swaps">—</strong><small id="stat-swaps-sub"></small></div>
               <div><span>Bonding curve</span><strong id="stat-raised">—</strong><div class="tk-bar"><i id="stat-bar"></i></div></div>
@@ -243,15 +243,6 @@
               <span id="trade-stage" hidden></span>
             </form>
 
-            <div class="panel">
-              <div class="panel-head"><strong>Launch checks</strong><small id="checks-score"></small></div>
-              <div class="panel-body checks" id="checks"></div>
-            </div>
-
-            <div class="panel">
-              <div class="panel-head"><strong>Timeline</strong></div>
-              <div class="panel-body"><div class="timeline" id="timeline"></div></div>
-            </div>
           </aside>
         </section>
       </div>
@@ -351,7 +342,48 @@
           <div class="wallet-grid">
             <div class="panel wallet-card"><span>Wallet</span><strong class="mono" style="font-size: 20px" id="wallet-address">—</strong><p id="wallet-message">Connect a Solana wallet set to devnet.</p></div>
             <div class="panel wallet-card"><span>Public balance</span><strong id="wallet-balance">—</strong><p>Devnet SOL, readable by anyone</p></div>
-            <div class="panel wallet-card"><span>Private balance</span><strong id="private-balance"><span class="veil">Encrypted</span></strong><p id="privacy-status">Sign a message to derive viewing keys in this browser. Nothing is stored.</p><button type="button" class="linkish" id="privacy-read-button">Decrypt my balance <span class="arrow">↗</span></button></div>
+            <div class="panel wallet-card"><span>Private balance</span><strong id="private-balance"><span class="veil">Encrypted</span></strong><p id="privacy-status">Sign one message to open it in this browser. Keys stay in memory and are never stored.</p><button type="button" class="linkish" id="privacy-read-button">Open private balance <span class="arrow">↗</span></button></div>
+          </div>
+          <div class="section priv" id="priv" hidden>
+            <div class="section-head">
+              <div>
+                <h2 class="h2xl" style="font-size: clamp(32px, 4vw, 48px)">Private balance.</h2>
+                <p class="priv-lede">Encrypted on Solana with Privacy Rings. Only the keys open in this browser can read it.</p>
+              </div>
+              <button type="button" class="button button-quiet button-small" id="priv-lock">Lock</button>
+            </div>
+            <div class="notice priv-register" id="priv-register" hidden>
+              <div><strong>Create your private balance</strong>One devnet transaction publishes this wallet's encryption keys, so it can hold tokens privately and receive private transfers.</div>
+              <button type="button" class="button button-primary button-small" id="priv-register-button">Create private balance</button>
+            </div>
+            <div class="priv-grid">
+              <div class="panel">
+                <div class="panel-head"><strong>Holdings</strong><small id="priv-updated"></small></div>
+                <div class="panel-body">
+                  <table class="trade-table priv-table"><thead><tr><th>Asset</th><th>Private</th><th>Public</th></tr></thead><tbody id="priv-holdings"></tbody></table>
+                </div>
+              </div>
+              <form class="swap priv-form" id="priv-form" novalidate>
+                <div class="segmented priv-actions" role="radiogroup" aria-label="Private action">
+                  <label><input type="radio" name="priv-action" value="deposit" checked /><span>Move in</span></label>
+                  <label><input type="radio" name="priv-action" value="send" /><span>Send</span></label>
+                  <label><input type="radio" name="priv-action" value="withdraw" /><span>Move out</span></label>
+                </div>
+                <p class="priv-hint" id="priv-hint"></p>
+                <label class="field">Asset<select id="priv-asset" class="dd-full" aria-label="Asset"></select></label>
+                <div class="swap-box">
+                  <div class="swap-label"><span>Amount</span><button type="button" class="priv-max" id="priv-max">Max <span id="priv-avail"></span></button></div>
+                  <div class="swap-row"><input id="priv-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount" /><span class="swap-unit" id="priv-unit">SOL</span></div>
+                </div>
+                <label class="field" id="priv-recipient-field" hidden>Recipient<input id="priv-recipient" type="text" autocomplete="off" spellcheck="false" placeholder="Solana address" /></label>
+                <button class="button button-primary swap-go" id="priv-submit" type="button">Move in</button>
+                <p class="status-line" id="priv-status" role="status"></p>
+              </form>
+            </div>
+            <div class="panel priv-history">
+              <div class="panel-head"><strong>Private activity</strong><small>Decrypted in this browser</small></div>
+              <div class="panel-body"><div class="priv-activity" id="priv-activity"></div></div>
+            </div>
           </div>
           <div class="section" style="padding-top: 80px">
             <div class="section-head"><div><h2 class="h2xl" style="font-size: clamp(32px, 4vw, 48px)">Your launches.</h2></div></div>
