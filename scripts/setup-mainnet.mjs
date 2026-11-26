@@ -16,7 +16,7 @@ const configsPath = join(root, 'public', 'mainnet-configs.json');
 const MAINNET_GENESIS = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
 const WSOL = new PublicKey('So11111111111111111111111111111111111111112');
 const deploy = process.argv.includes('--deploy');
-const claimerArg = process.argv.find((a) => a.startsWith('--fee-claimer='))?.slice(15);
+const claimerArg = process.argv.find((a) => a.startsWith('--fee-claimer='))?.slice('--fee-claimer='.length);
 
 async function loadDeployer() {
   try { return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(await readFile(deployerPath, 'utf8')))); }

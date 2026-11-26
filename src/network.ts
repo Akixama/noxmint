@@ -25,6 +25,7 @@ export function solscan(kind: 'account' | 'token' | 'tx', id: string) {
 export function applyNetworkText(root: ParentNode = document) {
   if (!IS_MAINNET) return;
   root.querySelectorAll<HTMLElement>('[data-mainnet]').forEach((el) => { el.innerHTML = el.dataset.mainnet!; });
+  root.querySelectorAll<HTMLAnchorElement>('[data-mainnet-href]').forEach((el) => { el.href = el.dataset.mainnetHref!; });
   root.querySelectorAll<HTMLElement>('[data-devnet-only]').forEach((el) => { el.hidden = true; });
   root.querySelectorAll<HTMLElement>('[data-mainnet-tip]').forEach((el) => { el.dataset.tip = el.dataset.mainnetTip!; });
 }

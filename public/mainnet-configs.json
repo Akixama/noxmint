@@ -1,0 +1,12 @@
+{
+  "network": "mainnet",
+  "rpcUrl": "configured outside this file",
+  "operator": "GgaSh5Tghc3wpQgKgxQs86yfyfXoaLK25Z6QmJWXFuGQ",
+  "creatorFeeShare": 80,
+  "curve": "pump",
+  "configs": {
+    "2": "6Xw72chpRGJthQxv2f6or5qekSC16QGh6ZYQR5aUmeiL",
+    "3": "9aK5V9hi6SqqQ2EWqKvNJK3H4whn1xXPFAmS3NheGyno",
+    "4": "vn6qktQD5ubdBZLA3JTeYjezKxZBdMaJSH94D7MKAAz"
+  }
+}

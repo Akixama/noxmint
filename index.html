@@ -40,7 +40,7 @@
         <section class="hero" id="home-hero">
           <canvas class="hero-canvas" data-hero="full" aria-hidden="true"></canvas>
           <div class="hero-inner">
-            <span class="status-pill"><span class="radar" aria-hidden="true"></span><span id="hero-status">Live on Solana devnet</span></span>
+            <span class="status-pill"><span class="radar" aria-hidden="true"></span><span id="hero-status" data-mainnet="Live on Solana">Live on Solana devnet</span></span>
             <h1 class="display">Launch openly.<br /><span class="serif veil-word">Hold unseen.</span></h1>
             <p class="lede">Put a token on a public curve with rules anyone can check. When it is yours, keep the balance encrypted.</p>
             <div class="hero-actions">
@@ -122,7 +122,7 @@
                 <button type="button" data-filter="graduated" aria-pressed="false">Graduated <span data-filter-count="graduated">0</span></button>
                 <button type="button" data-filter="watch" aria-pressed="false">Watchlist <span data-filter-count="watch">0</span></button>
               </div>
-              <span class="total" id="market-source" aria-live="polite">Reading devnet</span>
+              <span class="total" id="market-source" aria-live="polite" data-mainnet="Reading Solana">Reading devnet</span>
             </div>
           </div>
           <div class="card-grid" id="market-grid"></div>
@@ -342,7 +342,7 @@
                   <p>Your wallet signs twice: a message to host the picture and metadata, then the launch transaction itself, including your first buy if you set one.</p>
                   <details><summary>I already host my metadata JSON</summary><label class="field" style="margin-top: 12px">Metadata URL<input type="url" id="metadata-uri" placeholder="https://yourproject.xyz/token.json" /></label></details>
                   <button class="button button-primary" id="deploy-button" type="button" disabled>Host metadata and launch <span class="arrow" aria-hidden="true">↗</span></button>
-                  <p id="deploy-status" class="status-line" role="status">Checking devnet launch configs…</p>
+                  <p id="deploy-status" class="status-line" role="status" data-mainnet="Checking launch configs…">Checking devnet launch configs…</p>
                 </div>
               </details>
             </form>
@@ -375,7 +375,7 @@
         </section>
         <section class="wrap">
           <div class="wallet-grid">
-            <div class="panel wallet-card"><span>Wallet</span><strong class="mono" style="font-size: 20px" id="wallet-address">—</strong><p id="wallet-message">Connect a Solana wallet set to devnet.</p><a class="linkish" id="fees-link" href="#/fees" hidden>Noxmint fees <span class="arrow">↗</span></a></div>
+            <div class="panel wallet-card"><span>Wallet</span><strong class="mono" style="font-size: 20px" id="wallet-address">—</strong><p id="wallet-message" data-mainnet="Connect a Solana wallet.">Connect a Solana wallet set to devnet.</p><a class="linkish" id="fees-link" href="#/fees" hidden>Noxmint fees <span class="arrow">↗</span></a></div>
             <div class="panel wallet-card"><span>Public balance</span><strong id="wallet-balance">—</strong><p data-mainnet="SOL, readable by anyone">Devnet SOL, readable by anyone</p></div>
             <div class="panel wallet-card"><span>Private balance</span><strong id="private-balance"><span class="veil">Encrypted</span></strong><p id="privacy-status">Sign one message to open it in this browser. Keys stay in memory and are never stored.</p><button type="button" class="linkish" id="privacy-read-button">Open private balance <span class="arrow">↗</span></button></div>
           </div>
@@ -457,7 +457,7 @@
           <div class="panel" style="margin-top: 16px">
             <div class="panel-head"><strong>By launch</strong><button type="button" class="button button-primary button-small" id="fees-claim-all" disabled>Claim all</button></div>
             <div class="panel-body"><div class="table-scroll"><table class="trade-table port-table"><thead><tr><th>Token</th><th>Source</th><th>Unclaimed</th><th>Claimed</th><th>Total</th></tr></thead><tbody id="fees-rows"></tbody></table></div>
-            <p class="status-line" id="fees-status">Reading devnet…</p></div>
+            <p class="status-line" id="fees-status" data-mainnet="Reading Solana…">Reading devnet…</p></div>
           </div>
         </section>
       </div>
@@ -516,7 +516,7 @@
           <p>Launch openly. Hold unseen. Non-custodial: your wallet signs every transaction and Noxmint never holds funds.</p>
         </div>
         <div><h4>Product</h4><ul><li><a href="#/discover">Discover</a></li><li><a href="#/launch">Launch</a></li><li><a href="#/portfolio">Portfolio</a></li></ul></div>
-        <div><h4>Protocol</h4><ul><li><a href="#/how">How it works</a></li><li><a href="https://docs.meteora.ag/" target="_blank" rel="noopener noreferrer">Meteora DBC ↗</a></li><li><a href="https://explorer.solana.com/?cluster=devnet" target="_blank" rel="noopener noreferrer">Devnet explorer ↗</a></li></ul></div>
+        <div><h4>Protocol</h4><ul><li><a href="#/how">How it works</a></li><li><a href="https://docs.meteora.ag/" target="_blank" rel="noopener noreferrer">Meteora DBC ↗</a></li><li><a href="https://explorer.solana.com/?cluster=devnet" data-mainnet-href="https://explorer.solana.com/" data-mainnet="Solana explorer ↗" target="_blank" rel="noopener noreferrer">Devnet explorer ↗</a></li></ul></div>
       </div>
       <div class="wrap footer-base"><span data-mainnet="Solana mainnet · private balances in beta">Solana devnet build · no mainnet transactions</span><span>noxmint.vercel.app</span></div>
     </footer>

@@ -240,7 +240,7 @@ function renderDiscover() {
   $('market-grid').replaceChildren(...shown.map(card));
   $('market-empty').hidden = shown.length > 0;
   const real = all.filter((l) => !l.sample).length;
-  const source = marketState === 'loading' ? `Reading ${NET}…` : marketState === 'error' && !real ? `${NET_LABEL} read unavailable` : indexedAt ? `Indexed ${ago(Date.parse(indexedAt))}` : 'Live devnet';
+  const source = marketState === 'loading' ? `Reading ${NET}…` : marketState === 'error' && !real ? `${NET_LABEL} read unavailable` : indexedAt ? `Indexed ${ago(Date.parse(indexedAt))}` : (IS_MAINNET ? 'Live on Solana' : 'Live devnet');
   $('market-source').textContent = `${shown.length} launch${shown.length === 1 ? '' : 'es'} · ${real} on-chain · ${source}`;
 }
 
@@ -543,7 +543,7 @@ function renderToken(mint: string) {
   }).join('') : '';
   const privPct = holders ? (holders.privateAmount / SUPPLY) * 100 : 0;
   $('holders-sum').innerHTML = holders ? `${holders.count != null ? `<b>${holders.count.toLocaleString('en-US')}</b> holders · ` : ''}top 10 hold <b>${(top10 ?? 0).toFixed(1)}%</b>${privPct > 0 ? ` · <b>${privPct < 0.01 ? '<0.01' : privPct.toFixed(2)}%</b> held privately in Privacy Rings, where amounts and owners are encrypted` : ''}` : '';
-  $('holders-status').textContent = l.sample ? 'Sample holders.' : holders ? `Top 20 token accounts on ${NET}${fresh?.at ? `, refreshed ${ago(fresh.at)}` : ''}.` : 'Reading holders from devnet…';
+  $('holders-status').textContent = l.sample ? 'Sample holders.' : holders ? `Top 20 token accounts on ${NET}${fresh?.at ? `, refreshed ${ago(fresh.at)}` : ''}.` : `Reading holders from ${NET}…`;
 
   // About rows
   $('proof-created').textContent = l.createdAt ? new Date(l.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
@@ -673,7 +673,7 @@ function renderRows() {
     ['Launch', 'Pick a name, a picture and a 2–4% fee. One billion tokens are minted and the mint authority is revoked.', badge('curve', 'New moon', 0.04)],
     ['Trade on the curve', 'Anyone can buy and sell from the first second. The price rises as SOL comes in, and every trade is public.', badge('curve', 'Waxing', 0.5)],
     ['Graduate', 'At 85 SOL the pool moves to Meteora DAMM v2 and its liquidity is locked for good. The creator keeps 80% of fees.', badge('graduated', 'Full moon')],
-    ['Hold unseen', 'Move tokens into your Privacy Rings balance on the Portfolio page. What you hold and send privately is encrypted; only keys opened in your browser can read it.', badge('built', 'Live on devnet')],
+    ['Hold unseen', 'Move tokens into your Privacy Rings balance on the Portfolio page. What you hold and send privately is encrypted; only keys opened in your browser can read it.', badge('built', IS_MAINNET ? 'Beta' : 'Live on devnet')],
   ];
   const rows = (target: string, list: typeof steps) => $(target).replaceChildren(...list.map(([title, text, b], i) => {
     const row = document.createElement('div'); row.className = 'row';

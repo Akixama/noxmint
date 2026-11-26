@@ -8,6 +8,10 @@ New devnet launches use an 80% creator / 20% Noxmint split of the **non-protocol
 
 **Sample data.** While devnet is quiet, Discover also shows seeded sample launches (`src/ui/data.ts`). Each one is tagged Sample, has no explorer links, and cannot be traded; a banner says so. Build with `VITE_SAMPLE_DATA=off` to remove them, which is required for mainnet.
 
+## Mainnet
+
+Production (noxmint.vercel.app) runs on Solana mainnet: Vercel sets `VITE_NETWORK=mainnet` and `NOXMINT_NETWORK=mainnet` for production, and the API uses `HELIUS_MAINNET_RPC_URL`. Local and preview builds stay on devnet. The three pump-curve configs in `public/mainnet-configs.json` were deployed with `scripts/setup-mainnet.mjs`; their fee claimer (Noxmint's 20% and locked LP share) is `GgaSh5Tghc3wpQgKgxQs86yfyfXoaLK25Z6QmJWXFuGQ`. The deployer key in ignored `.local/mainnet-deployer.json` only paid rent and holds no fee rights. Sample launches never show on mainnet. Private balances are in beta on Helius's alpha Privacy Rings SDK, and nothing here has had an independent security review.
+
 ## Run locally
 
 Install dependencies and start the Vite development server:
