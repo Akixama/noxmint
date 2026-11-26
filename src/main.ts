@@ -872,9 +872,11 @@ async function loadSolPrice() {
     if (json?.usd && json.usd > 1) {
       const changed = solUsd === null;
       solUsd = json.usd;
+      $('sol-chip').textContent = `$${json.usd.toFixed(2)}`;
       if (changed) render();
     }
   } catch { /* keep showing SOL */ }
+  if (solUsd === null) $('sol-chip').textContent = '—';
 }
 void loadSolPrice();
 setInterval(loadSolPrice, 60_000);
@@ -946,14 +948,6 @@ async function loadIndex(first = false, url = '/api/index') {
   } catch { /* The live chain read can still fill the market. */ }
 }
 
-async function pollSlot() {
-  if (document.hidden) return;
-  try {
-    const response = await fetch(rpcUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSlot', params: [{ commitment: 'confirmed' }] }), signal: AbortSignal.timeout(6000) });
-    const result = await response.json() as { result?: number };
-    if (typeof result.result === 'number') $('slot').textContent = result.result.toLocaleString('en-US');
-  } catch { $('slot').textContent = 'offline'; }
-}
 
 // ---------- Launch on devnet ----------
 
@@ -1394,6 +1388,4 @@ initWallet(rpcUrl);
 renderRows();
 route();
 void loadConfigs();
-void pollSlot();
-setInterval(pollSlot, 20_000);
 setInterval(() => { samples = sampleLaunches(); void loadIndex(); }, 60_000);
