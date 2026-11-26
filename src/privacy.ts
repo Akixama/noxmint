@@ -9,6 +9,7 @@ import { fetchUserRecord } from '@heliuslabs/spr/wallet';
 import { getBase64Decoder, getSignatureFromTransaction, getTransactionDecoder, getTransactionEncoder, type Transaction } from '@solana/kit';
 import { getWallets } from '@wallet-standard/app';
 import type { PublicKey } from '@solana/web3.js';
+import { CHAIN_ID, NETWORK } from './network';
 import { WasmFactory, hasWasmSimd } from '@lightprotocol/hasher.rs';
 import sisdWasmUrl from '../node_modules/@lightprotocol/hasher.rs/dist/light_wasm_hasher_bg.wasm?url';
 import simdWasmUrl from '../node_modules/@lightprotocol/hasher.rs/dist/hasher_wasm_simd_bg.wasm?url';
@@ -61,7 +62,7 @@ export async function openPrivateSession(provider: MessageSigner, rpcUrl: string
   let keys: LocalKeys | null = null;
   try {
     await loadWasm();
-    const client = await createSprClient({ solanaRpcUrl: rpcUrl, indexerUrl: gatewayUrl, proverUrl: gatewayUrl, proverTee: SignedTeePolicy.forNetwork('devnet') });
+    const client = await createSprClient({ solanaRpcUrl: rpcUrl, indexerUrl: gatewayUrl, proverUrl: gatewayUrl, proverTee: SignedTeePolicy.forNetwork(NETWORK) });
     keys = LocalKeys.fromDerivationSeed({ solanaPublicKey: owner, derivationSeed }, client.proofService);
     const wallet = new Wallet({ identity: keys.address() });
     let registered = !!(await fetchUserRecord({ rpc: client, owner }));
@@ -72,7 +73,7 @@ export async function openPrivateSession(provider: MessageSigner, rpcUrl: string
     async function submit(transaction: Transaction) {
       const signer = await versionOneSigner(owner);
       const wire = new Uint8Array(getTransactionEncoder().encode(transaction));
-      const [{ signedTransaction }] = await signer.sign.signTransaction({ account: signer.account, transaction: wire, chain: 'solana:devnet' });
+      const [{ signedTransaction }] = await signer.sign.signTransaction({ account: signer.account, transaction: wire, chain: CHAIN_ID });
       const signedTx = getTransactionDecoder().decode(signedTransaction);
       const signature = getSignatureFromTransaction(signedTx);
       const base64 = getBase64Decoder().decode(signedTransaction) as Parameters<typeof client.solanaRpc.sendTransaction>[0];

@@ -1,4 +1,5 @@
 import { tokenArt } from './kit';
+import { IS_MAINNET } from '../network';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Provider = { isPhantom?: boolean; connect: () => Promise<{ publicKey: { toString(): string } }>; on?: (event: string, cb: () => void) => void };
@@ -67,7 +68,7 @@ export function initLaunchForm() {
     symbolInput.value = symbol;
     update();
     $('receipt').classList.add('reviewed');
-    $('receipt-footer').textContent = 'Looks good. Open the wallet step to launch it on devnet.';
+    $('receipt-footer').textContent = `Looks good. Open the wallet step to launch it${IS_MAINNET ? '' : ' on devnet'}.`;
     const step = $<HTMLDetailsElement>('launch-step');
     step.open = true;
     step.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
@@ -88,7 +89,7 @@ export function initWallet(rpcUrl: string) {
       const result = await response.json();
       if (result.error) throw new Error(result.error.message);
       $('wallet-balance').innerHTML = `${(result.result.value / 1e9).toLocaleString('en-US', { maximumFractionDigits: 4 })}<span class="unit">SOL</span>`;
-      $('wallet-message').textContent = 'Connected on devnet. Reading a balance never signs anything.';
+      $('wallet-message').textContent = `Connected${IS_MAINNET ? '' : ' on devnet'}. Reading a balance never signs anything.`;
     } catch (error) {
       $('wallet-balance').textContent = 'Unavailable';
       $('wallet-message').textContent = `Balance could not be read: ${error instanceof Error ? error.message : 'network error'}`;
@@ -97,7 +98,7 @@ export function initWallet(rpcUrl: string) {
   async function connect() {
     const wallet = provider();
     if (!wallet?.connect) {
-      $('wallet-message').textContent = 'No Solana wallet found in this browser. Install Phantom or another wallet from its official site, switch it to devnet, then come back.';
+      $('wallet-message').textContent = `No Solana wallet found in this browser. Install Phantom or another wallet from its official site${IS_MAINNET ? '' : ', switch it to devnet'}, then come back.`;
       $('wallet-status').textContent = 'No wallet extension found';
       location.hash = '#/portfolio';
       return;

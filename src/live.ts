@@ -53,7 +53,7 @@ export async function loadLive(rpcUrl: string, poolAddress: string, mint: string
   const client = new DynamicBondingCurveClient(connection, 'confirmed');
   const poolKey = new PublicKey(poolAddress);
   const state = await client.state.getPool(poolKey);
-  if (!state) throw new Error('Pool not found on devnet.');
+  if (!state) throw new Error('Pool not found onchain.');
   const ps = state.poolState;
   const baseVault = ps.baseVault.toBase58(), quoteVault = ps.quoteVault.toBase58();
   let creatorFeeSol = 0, totalFeesSol = 0;

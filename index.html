@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#08080a" />
-    <meta name="description" content="Noxmint is a Solana launchpad. Launch a token on a public curve with rules anyone can check, then hold it unseen. Devnet build." />
+    <meta name="description" content="Noxmint is a Solana launchpad. Launch a token on a public curve with rules anyone can check, then hold it privately with Privacy Rings." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Noxmint · Launch openly. Hold unseen." />
-    <meta property="og:description" content="Launch a Solana token on a public curve with rules anyone can check. Private holdings are in development. Devnet build." />
+    <meta property="og:description" content="Launch a Solana token on a public curve with rules anyone can check, then hold it privately with Privacy Rings." />
     <meta name="twitter:card" content="summary" />
     <title>Noxmint · Launch openly. Hold unseen.</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -29,7 +29,7 @@
         <a href="#/how" data-nav="how">How it works</a>
       </nav>
       <div class="header-actions">
-        <span class="chain-chip" data-tip="Latest confirmed devnet slot"><span class="radar" aria-hidden="true"></span>Devnet <strong class="mono num" id="slot">…</strong></span>
+        <span class="chain-chip" data-tip="Latest confirmed devnet slot" data-mainnet-tip="Latest confirmed Solana slot"><span class="radar" aria-hidden="true"></span><span data-mainnet="Mainnet">Devnet</span> <strong class="mono num" id="slot">…</strong></span>
         <button type="button" class="button button-primary button-small" id="connect-button">Connect wallet</button>
       </div>
     </header>
@@ -337,7 +337,7 @@
                 <small>Previewing doesn't send anything</small>
               </div>
               <details class="panel devnet-step" id="launch-step">
-                <summary>Launch on devnet <span>Wallet step</span></summary>
+                <summary data-mainnet="Launch on Solana <span>Wallet step</span>">Launch on devnet <span>Wallet step</span></summary>
                 <div>
                   <p>Your wallet signs twice: a message to host the picture and metadata, then the launch transaction itself, including your first buy if you set one.</p>
                   <details><summary>I already host my metadata JSON</summary><label class="field" style="margin-top: 12px">Metadata URL<input type="url" id="metadata-uri" placeholder="https://yourproject.xyz/token.json" /></label></details>
@@ -368,7 +368,7 @@
           <div class="wrap page-hero-inner">
             <div>
               <h1 class="page-title">What you hold.<br /><span class="serif">What only you see.</span></h1>
-              <p class="page-sub">Your public devnet balance, your encrypted Privacy Rings balance and the tokens you launched. Noxmint never asks for a seed phrase.</p>
+              <p class="page-sub" data-mainnet="Your public balance, your encrypted Privacy Rings balance and the tokens you launched. Noxmint never asks for a seed phrase.">Your public devnet balance, your encrypted Privacy Rings balance and the tokens you launched. Noxmint never asks for a seed phrase.</p>
             </div>
             <div class="page-aside"><button type="button" class="button button-primary" id="wallet-connect-button">Connect wallet</button><small class="faint" id="wallet-status">Not connected</small></div>
           </div>
@@ -376,7 +376,7 @@
         <section class="wrap">
           <div class="wallet-grid">
             <div class="panel wallet-card"><span>Wallet</span><strong class="mono" style="font-size: 20px" id="wallet-address">—</strong><p id="wallet-message">Connect a Solana wallet set to devnet.</p><a class="linkish" id="fees-link" href="#/fees" hidden>Noxmint fees <span class="arrow">↗</span></a></div>
-            <div class="panel wallet-card"><span>Public balance</span><strong id="wallet-balance">—</strong><p>Devnet SOL, readable by anyone</p></div>
+            <div class="panel wallet-card"><span>Public balance</span><strong id="wallet-balance">—</strong><p data-mainnet="SOL, readable by anyone">Devnet SOL, readable by anyone</p></div>
             <div class="panel wallet-card"><span>Private balance</span><strong id="private-balance"><span class="veil">Encrypted</span></strong><p id="privacy-status">Sign one message to open it in this browser. Keys stay in memory and are never stored.</p><button type="button" class="linkish" id="privacy-read-button">Open private balance <span class="arrow">↗</span></button></div>
           </div>
           <div class="section priv" id="priv" hidden>
@@ -388,7 +388,7 @@
               <button type="button" class="button button-quiet button-small" id="priv-lock">Lock</button>
             </div>
             <div class="notice priv-register" id="priv-register" hidden>
-              <div><strong>Create your private balance</strong>One devnet transaction publishes this wallet's encryption keys, so it can hold tokens privately and receive private transfers.</div>
+              <div data-mainnet="<strong>Create your private balance</strong>One transaction publishes this wallet's encryption keys, so it can hold tokens privately and receive private transfers."><strong>Create your private balance</strong>One devnet transaction publishes this wallet's encryption keys, so it can hold tokens privately and receive private transfers.</div>
               <button type="button" class="button button-primary button-small" id="priv-register-button">Create private balance</button>
             </div>
             <div class="priv-grid">
@@ -489,7 +489,7 @@
               <tr><td>Private transfer</td><td>Public</td><td><span class="veil">Encrypted</span></td></tr>
             </tbody>
           </table>
-          <p class="status-line">Hold unseen means the balance is encrypted. It doesn't make every action anonymous. Reading a private balance works on devnet today; deposits, transfers and withdrawals are still being built.</p>
+          <p class="status-line">Hold unseen means the balance is encrypted. It doesn't make every action anonymous: launching, trading and moving tokens in or out of Privacy Rings stay public. Private balances are in beta, built on Helius's Privacy Rings SDK, which is still in alpha.</p>
         </section>
         <section class="section wrap">
           <div class="section-head"><div><span class="kicker">03 · Build status</span><h2 class="h2xl">Where it stands.</h2></div></div>
@@ -498,12 +498,12 @@
         <section class="section wrap">
           <div class="section-head"><div><span class="kicker">04 · Questions</span><h2 class="h2xl">Plain answers.</h2></div></div>
           <div class="faq">
-            <details><summary>Is this live on mainnet?</summary><p>No. Every launch and trade here is on Solana devnet, with test SOL that has no value. Mainnet waits for wallet testing, the private flows and an independent security review.</p></details>
+            <details><summary>Is this live on mainnet?</summary><p data-mainnet="Yes. Launches, trades and private balances use real SOL on Solana mainnet. Private balances are in beta, and nothing here has had an independent security review yet, so start small.">No. Every launch and trade here is on Solana devnet, with test SOL that has no value. Mainnet waits for wallet testing and a security review.</p></details>
             <details><summary>Who gets the trading fee?</summary><p>You pick 2%, 3% or 4% at launch and it can't change. Meteora takes its protocol portion first. Of the rest, 80% goes to the creator and 20% to Noxmint. The first test token, NOXTEST, was launched on an older 30/70 config and still shows that split.</p></details>
             <details><summary>What happens at graduation?</summary><p>When 85 SOL has gone into the curve (a 425 SOL market cap), the pool migrates to Meteora DAMM v2 and the liquidity is permanently locked. Curve trading on Noxmint closes for that token.</p></details>
             <details><summary>Does Noxmint hold my funds or keys?</summary><p>No. Your wallet signs every transaction. Noxmint hosts token pictures and metadata, and reads the chain to show the market.</p></details>
             <details><summary>What does "hold unseen" hide?</summary><p>The amount in your Privacy Rings balance and the amounts you send privately. Wallet addresses, deposits, withdrawals and curve trades stay public.</p></details>
-            <details><summary>Why are some launches marked Sample?</summary><p>While devnet is quiet, the market shows made-up launches so you can see how it works. They are tagged Sample, never link to the chain and can't be traded. They switch off for mainnet.</p></details>
+            <details data-devnet-only><summary>Why are some launches marked Sample?</summary><p>While devnet is quiet, the market shows made-up launches so you can see how it works. They are tagged Sample, never link to the chain and can't be traded. They switch off for mainnet.</p></details>
           </div>
         </section>
       </div>
@@ -518,7 +518,7 @@
         <div><h4>Product</h4><ul><li><a href="#/discover">Discover</a></li><li><a href="#/launch">Launch</a></li><li><a href="#/portfolio">Portfolio</a></li></ul></div>
         <div><h4>Protocol</h4><ul><li><a href="#/how">How it works</a></li><li><a href="https://docs.meteora.ag/" target="_blank" rel="noopener noreferrer">Meteora DBC ↗</a></li><li><a href="https://explorer.solana.com/?cluster=devnet" target="_blank" rel="noopener noreferrer">Devnet explorer ↗</a></li></ul></div>
       </div>
-      <div class="wrap footer-base"><span>Solana devnet build · no mainnet transactions</span><span>noxmint.vercel.app</span></div>
+      <div class="wrap footer-base"><span data-mainnet="Solana mainnet · private balances in beta">Solana devnet build · no mainnet transactions</span><span>noxmint.vercel.app</span></div>
     </footer>
     <div class="toasts" id="toasts" aria-live="polite"></div>
   </body>

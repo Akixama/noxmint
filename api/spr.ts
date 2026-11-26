@@ -1,4 +1,4 @@
-// Forwards Privacy Rings indexer and prover calls to Helius's devnet /v1/spr gateway,
+// Forwards Privacy Rings indexer and prover calls to Helius's /v1/spr gateway on the site's network,
 // so the API key stays on the server. Prover payloads are encrypted to the attested
 // enclave by the SDK before they leave the browser; this proxy only passes bytes on.
 const PATH = /^(?:[A-Za-z]{3,64}|attestation|prove\/[a-z0-9_]{1,64}(?:\/(?:status|indexed))?)$/;
@@ -7,7 +7,7 @@ const DROP_RESPONSE = new Set(['content-encoding', 'content-length', 'transfer-e
 
 async function handler(request: Request): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'POST') return Response.json({ error: 'GET or POST required.' }, { status: 405 });
-  const rpc = process.env.HELIUS_DEVNET_RPC_URL;
+  const rpc = process.env.NOXMINT_NETWORK === 'mainnet' ? process.env.HELIUS_MAINNET_RPC_URL : process.env.HELIUS_DEVNET_RPC_URL;
   if (!rpc) return Response.json({ error: 'Privacy gateway is not configured.' }, { status: 503 });
   const url = new URL(request.url);
   if (request.headers.get('origin') && request.headers.get('origin') !== url.origin) return Response.json({ error: 'Origin not allowed.' }, { status: 403 });

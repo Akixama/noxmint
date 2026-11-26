@@ -7,17 +7,18 @@ import { SUPPLY, curveBuy, curveMcap, curveSell, fakeAddress, graduationSol, isN
 import type { ChartMode, ChartStyle, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 import { enhanceSelect } from './ui/select';
+import { IS_MAINNET, NET, NET_LABEL, NETWORK, applyNetworkText, solscan, type Network } from './network';
 
 // Solana and Meteora SDK modules expect Buffer in browser globals.
 (globalThis as typeof globalThis & { Buffer: typeof Buffer }).Buffer = Buffer;
 
 type Fee = 2 | 3 | 4;
-type ConfigFile = { network: 'devnet'; creatorFeeShare: 80; curve?: CurveId; configs: Record<string, string>; earlyConfigs?: Record<string, string>; legacyConfigs?: Record<string, string> };
+type ConfigFile = { network: Network; operator?: string; creatorFeeShare: 80; curve?: CurveId; configs: Record<string, string>; earlyConfigs?: Record<string, string>; legacyConfigs?: Record<string, string> };
 type ChainPool = { mint: string; name: string; symbol: string; pool: string; creator: string; config: string; fee: Fee; creatorFeeShare: 30 | 80; curve?: CurveId; progress: number; migrated: boolean; uri?: string };
 type IndexedPool = { pool: string; mint: string; tradeCount: number; quoteVolumeLamports: string; complete: boolean; recentTrades: Array<{ signature: string; side: 'buy' | 'sell'; baseAmountRaw: string; quoteAmountLamports: string; blockTime?: number }> };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || (location.protocol === 'https:' ? `${location.origin}/api/rpc` : 'https://api.devnet.solana.com');
+const rpcUrl = import.meta.env.VITE_SOLANA_RPC_URL || (location.protocol === 'https:' ? `${location.origin}/api/rpc` : IS_MAINNET ? 'https://api.mainnet-beta.solana.com' : 'https://api.devnet.solana.com');
 const NOXTEST_MINT = 'CaaJd7pMLWFfE1QBYDcGaY5toKSVSE6M33XqaUEYedGW';
 
 let configs: ConfigFile | null = null;
@@ -112,7 +113,7 @@ function realLaunches(): Launch[] {
       links: meta ? { website: meta.website, twitter: meta.twitter, telegram: meta.telegram } : undefined,
       description: meta?.description ? meta.description : pool.mint === NOXTEST_MINT
         ? "Noxmint's first devnet launch. It ran the whole path: launch, buys and sells, fee claims and graduation."
-        : `Launched on Noxmint devnet with a fixed ${pool.fee}% trading fee.`,
+        : `Launched on Noxmint with a fixed ${pool.fee}% trading fee.`,
     };
   });
 }
@@ -198,7 +199,7 @@ function renderHome() {
   countUp(document.querySelector('[data-count="launches"]')!, real.length, (n) => String(Math.round(n)));
   countUp(document.querySelector('[data-count="volume"]')!, volume, (n) => fmt(n, 2));
   countUp(document.querySelector('[data-count="graduated"]')!, real.filter((l) => l.migrated).length, (n) => String(Math.round(n)));
-  $('hero-status').textContent = marketState === 'error' ? 'Devnet read unavailable' : marketState === 'loading' ? 'Reading Solana devnet' : 'Live on Solana devnet';
+  $('hero-status').textContent = marketState === 'error' ? `${NET_LABEL} read unavailable` : marketState === 'loading' ? (IS_MAINNET ? 'Reading Solana' : 'Reading Solana devnet') : (IS_MAINNET ? 'Live on Solana' : 'Live on Solana devnet');
   const grid = $('home-grid');
   grid.replaceChildren(...sortLaunches(allLaunches(), 'newest').slice(0, 8).map(card));
   renderStrip();
@@ -239,7 +240,7 @@ function renderDiscover() {
   $('market-grid').replaceChildren(...shown.map(card));
   $('market-empty').hidden = shown.length > 0;
   const real = all.filter((l) => !l.sample).length;
-  const source = marketState === 'loading' ? 'Reading devnet…' : marketState === 'error' && !real ? 'Devnet read unavailable' : indexedAt ? `Indexed ${ago(Date.parse(indexedAt))}` : 'Live devnet';
+  const source = marketState === 'loading' ? `Reading ${NET}…` : marketState === 'error' && !real ? `${NET_LABEL} read unavailable` : indexedAt ? `Indexed ${ago(Date.parse(indexedAt))}` : 'Live devnet';
   $('market-source').textContent = `${shown.length} launch${shown.length === 1 ? '' : 'es'} · ${real} on-chain · ${source}`;
 }
 
@@ -314,11 +315,11 @@ async function renderChart(l: Launch) {
   const empty = $('chart-empty');
   empty.hidden = candles.length > 0;
   empty.innerHTML = !l.sample && !l.indexed
-    ? '<strong>Waiting for the index</strong><span>Candles appear once the devnet index picks this pool up.</span>'
+    ? '<strong>Waiting for the index</strong><span>Candles appear once the first trades are read from the chain.</span>'
     : '<strong>No trades yet</strong><span>The chart starts with the first buy.</span>';
   const label = chart.TIMEFRAMES.find((t) => t.sec === tf)?.label || '';
   const bar = ({ '1s': '1 second', '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '1h': '1 hour', '4h': '4 hours' } as Record<string, string>)[label] || label;
-  $('chart-caption').textContent = `Each bar is ${bar}${showUsd() ? ` · USD at the mainnet SOL price, $${solUsd!.toFixed(2)}. Devnet SOL has no value` : ''}`;
+  $('chart-caption').textContent = `Each bar is ${bar}${showUsd() ? (IS_MAINNET ? ` · USD at the current SOL price, ${solUsd!.toFixed(2)}` : ` · USD at the mainnet SOL price, ${solUsd!.toFixed(2)}. Devnet SOL has no value`) : ''}`;
 }
 
 function renderSwapEstimate() {
@@ -363,7 +364,7 @@ function renderSwapEstimate() {
 function updateSwapButton() {
   const l = selected;
   const raw = $<HTMLInputElement>('trade-amount').value.trim();
-  const label = !l ? 'Loading' : l.sample ? "Sample launch · can't trade" : !configs ? 'Devnet unavailable'
+  const label = !l ? 'Loading' : l.sample ? "Sample launch · can't trade" : !configs ? `${NET_LABEL} unavailable`
     : !raw || !(Number(raw) > 0) ? 'Enter an amount' : !acceptedQuote ? 'Getting live quote…' : `${tradeSide() === 'buy' ? 'Buy' : 'Sell'} ${l.symbol}`;
   tradeButton.textContent = label;
   tradeButton.disabled = !acceptedQuote || !!l?.sample;
@@ -433,7 +434,7 @@ function renderToken(mint: string) {
   if (!l) {
     $('trade-title').textContent = marketState === 'loading' ? 'Loading…' : 'Launch not found';
     $('token-meta').replaceChildren();
-    $('token-desc').textContent = marketState === 'loading' ? 'Reading devnet.' : 'This mint is not a verified Noxmint launch.';
+    $('token-desc').textContent = marketState === 'loading' ? `Reading ${NET}.` : 'This mint is not a verified Noxmint launch.';
     return;
   }
   const tokenChanged = selected?.mint !== l.mint;
@@ -460,7 +461,7 @@ function renderToken(mint: string) {
   if (l.createdAt) { const age = document.createElement('span'); age.textContent = `launched ${ago(l.createdAt)}`; meta.append(age); }
   $('token-desc').textContent = l.description;
   const linkButtons = ([['Website', l.links?.website], ['X', l.links?.twitter], ['Telegram', l.links?.telegram]] as Array<[string, string | undefined]>).filter(([, u]) => u).map(([label, u]) => `<a class="button button-quiet button-small" href="${escapeHtml(u!)}" target="_blank" rel="noopener noreferrer nofollow">${label} <span class="arrow">↗</span></a>`).join('');
-  $('token-links').innerHTML = l.sample ? '' : `${linkButtons}<a class="button button-quiet button-small" href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan <span class="arrow">↗</span></a>`;
+  $('token-links').innerHTML = l.sample ? '' : `${linkButtons}<a class="button button-quiet button-small" href="${solscan('token', l.mint)}" target="_blank" rel="noopener noreferrer">Solscan <span class="arrow">↗</span></a>`;
   const sampleNote = $('token-sample');
   sampleNote.hidden = !l.sample;
   sampleNote.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg><span>This is a sample launch. Its numbers and trades are made up and it can\'t be traded.</span>';
@@ -495,7 +496,7 @@ function renderToken(mint: string) {
   $('stat-vol24-sub').textContent = `${st.buys} buys · ${st.sells} sells`;
   $('stat-holders').textContent = holders?.count != null ? holders.count.toLocaleString('en-US') : '—';
   const top10 = holders ? holders.holders.filter((h) => h.label !== 'curve' && h.label !== 'private' && h.label !== 'amm').slice(0, 10).reduce((s, h) => s + h.pct, 0) : null;
-  $('stat-holders-sub').textContent = top10 !== null ? `top 10 hold ${top10.toFixed(1)}%` : l.sample ? '' : 'reading devnet…';
+  $('stat-holders-sub').textContent = top10 !== null ? `top 10 hold ${top10.toFixed(1)}%` : l.sample ? '' : `reading ${NET}…`;
   $('stat-ath').textContent = money(st.ath);
   $('stat-raised').textContent = l.migrated ? 'Graduated' : `${Math.round(l.progress * 100)}%`;
   $('stat-bar').style.width = `${Math.round((l.migrated ? 1 : l.progress) * 100)}%`;
@@ -511,18 +512,18 @@ function renderToken(mint: string) {
   $('trade-history-list').replaceChildren(...l.trades.slice(0, 30).map((t) => {
     const tr = document.createElement('tr');
     const tx = t.signature && /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(t.signature)
-      ? `<a href="https://solscan.io/tx/${encodeURIComponent(t.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer" class="mono">${short(t.signature)} ↗</a>`
+      ? `<a href="${solscan('tx', t.signature)}" target="_blank" rel="noopener noreferrer" class="mono">${short(t.signature)} ↗</a>`
       : '<span class="faint">Sample</span>';
     const p = t.tokens > 0 ? t.sol / t.tokens : 0;
     const buy = t.side === 'buy';
     tr.className = buy ? 'buy' : 'sell';
     const tag = t.trader && t.trader === l.creator ? ' <span class="who">dev</span>' : t.trader && t.trader === connectedWallet ? ' <span class="who">you</span>' : '';
-    const trader = t.trader ? (t.sample ? `<span class="mono faint">${short(t.trader)}</span>` : `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(t.trader)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(t.trader)}</a>${tag}`) : '<span class="faint">—</span>';
+    const trader = t.trader ? (t.sample ? `<span class="mono faint">${short(t.trader)}</span>` : `<a class="mono" href="${solscan('account', t.trader)}" target="_blank" rel="noopener noreferrer">${short(t.trader)}</a>${tag}`) : '<span class="faint">—</span>';
     const when = t.time ? ago(t.time).replace(' ago', '') : '—';
-    tr.innerHTML = `<td><span class="side ${t.side}">${buy ? 'Buy' : 'Sell'}</span></td><td class="mono">${showUsd() ? usd(p * solUsd!) : tiny(p)}</td><td>${fmt(t.sol, 3)} <span class="faint">SOL</span></td><td class="${t.side}">${buy ? '+' : '−'}${amount(t.tokens)} <span class="faint">${escapeHtml(l.symbol)}</span></td><td>${solUsd ? usd(t.sol * solUsd) : '—'}</td><td>${trader}</td><td>${t.sample || !t.signature ? `<span class="faint">${when}</span>` : `<a class="faint" href="https://solscan.io/tx/${encodeURIComponent(t.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer" title="View transaction">${when} ↗</a>`}</td>`;
+    tr.innerHTML = `<td><span class="side ${t.side}">${buy ? 'Buy' : 'Sell'}</span></td><td class="mono">${showUsd() ? usd(p * solUsd!) : tiny(p)}</td><td>${fmt(t.sol, 3)} <span class="faint">SOL</span></td><td class="${t.side}">${buy ? '+' : '−'}${amount(t.tokens)} <span class="faint">${escapeHtml(l.symbol)}</span></td><td>${solUsd ? usd(t.sol * solUsd) : '—'}</td><td>${trader}</td><td>${t.sample || !t.signature ? `<span class="faint">${when}</span>` : `<a class="faint" href="${solscan('tx', t.signature)}" target="_blank" rel="noopener noreferrer" title="View transaction">${when} ↗</a>`}</td>`;
     return tr;
   }));
-  $('trade-history-status').textContent = l.sample ? '' : fresh?.at ? `Live from devnet, refreshed ${ago(fresh.at)}. Older trades come from the daily index.` : 'Reading the latest trades from devnet…';
+  $('trade-history-status').textContent = l.sample ? '' : fresh?.at ? `Live from ${NET}, refreshed ${ago(fresh.at)}.${IS_MAINNET ? '' : ' Older trades come from the daily index.'}` : 'Reading the latest trades from devnet…';
   if (!l.trades.length && l.indexed) $('trade-history-status').textContent = 'No trades yet. Be the first.';
 
   // Rules
@@ -536,17 +537,17 @@ function renderToken(mint: string) {
   $('tab-holders-count').textContent = holders?.count != null ? holders.count.toLocaleString('en-US') : '';
   const labels: Record<string, string> = { curve: 'Bonding curve', amm: 'Meteora DAMM v2 pool', private: 'Privacy Rings · encrypted holders', creator: 'Creator', you: 'You' };
   $('holders-list').innerHTML = holders ? holders.holders.map((h, i) => {
-    const who = h.label === 'curve' || h.label === 'private' || h.label === 'amm' ? `<b>${labels[h.label]}</b>` : l.sample ? `<span class="mono">${short(h.owner)}</span>` : `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(h.owner)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(h.owner)}</a>`;
+    const who = h.label === 'curve' || h.label === 'private' || h.label === 'amm' ? `<b>${labels[h.label]}</b>` : l.sample ? `<span class="mono">${short(h.owner)}</span>` : `<a class="mono" href="${solscan('account', h.owner)}" target="_blank" rel="noopener noreferrer">${short(h.owner)}</a>`;
     const chip = h.label === 'creator' || h.label === 'you' ? ` <span class="who">${labels[h.label]}</span>` : '';
     return `<tr class="${h.label || ''}"><td class="faint">${i + 1}</td><td>${who}${chip}</td><td><span class="share"><i style="width:${Math.min(100, h.pct)}%"></i></span>${h.pct.toFixed(2)}%</td><td>${amount(h.amount)}</td></tr>`;
   }).join('') : '';
   const privPct = holders ? (holders.privateAmount / SUPPLY) * 100 : 0;
   $('holders-sum').innerHTML = holders ? `${holders.count != null ? `<b>${holders.count.toLocaleString('en-US')}</b> holders · ` : ''}top 10 hold <b>${(top10 ?? 0).toFixed(1)}%</b>${privPct > 0 ? ` · <b>${privPct < 0.01 ? '<0.01' : privPct.toFixed(2)}%</b> held privately in Privacy Rings, where amounts and owners are encrypted` : ''}` : '';
-  $('holders-status').textContent = l.sample ? 'Sample holders.' : holders ? `Top 20 token accounts on devnet${fresh?.at ? `, refreshed ${ago(fresh.at)}` : ''}.` : 'Reading holders from devnet…';
+  $('holders-status').textContent = l.sample ? 'Sample holders.' : holders ? `Top 20 token accounts on ${NET}${fresh?.at ? `, refreshed ${ago(fresh.at)}` : ''}.` : 'Reading holders from devnet…';
 
   // About rows
   $('proof-created').textContent = l.createdAt ? new Date(l.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
-  $('proof-links').innerHTML = l.sample ? 'Sample' : `<a href="https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet" target="_blank" rel="noopener noreferrer">Solscan ↗</a>`;
+  $('proof-links').innerHTML = l.sample ? 'Sample' : `<a href="${solscan('token', l.mint)}" target="_blank" rel="noopener noreferrer">Solscan ↗</a>`;
 
   // Side panels
   $('chg-grid').innerHTML = st.changes.map((c) => `<div><span>${c.label}</span><b class="${c.pct === null ? '' : c.pct >= 0 ? 'up' : 'down'}">${c.pct === null ? '—' : `${c.pct >= 0 ? '+' : ''}${c.pct.toFixed(1)}%`}</b></div>`).join('');
@@ -571,12 +572,12 @@ function renderToken(mint: string) {
     ['Liquidity value', money(amm.liquiditySol * 2)],
     ['LP', '100% permanently locked'],
     ['Pool fee', `${l.fee}% · ${l.creatorFeeShare}% of LP fees to the creator`],
-    ['Pool', `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(amm.pool)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(amm.pool)} ↗</a>`],
+    ['Pool', `<a class="mono" href="${solscan('account', amm.pool)}" target="_blank" rel="noopener noreferrer">${short(amm.pool)} ↗</a>`],
   ]) : kv([
     ['SOL in curve', `${fmt(inCurve, 2)} SOL`],
     ['Tokens left for sale', l.migrated ? 'none' : amount(leftForSale)],
     ['Graduates at', `${Qg} SOL · ${money(curveMcap(Qg, l.curve))} cap`],
-    ['Pool', l.sample ? 'Sample' : `<a class="mono" href="https://solscan.io/account/${encodeURIComponent(l.pool)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(l.pool)} ↗</a>`],
+    ['Pool', l.sample ? 'Sample' : `<a class="mono" href="${solscan('account', l.pool)}" target="_blank" rel="noopener noreferrer">${short(l.pool)} ↗</a>`],
   ]);
   $('side-pool-note').textContent = l.migrated ? 'Meteora DAMM v2' : 'Meteora bonding curve';
   $('side-audit-note').textContent = l.sample ? 'Sample' : 'From on-chain balances';
@@ -584,9 +585,9 @@ function renderToken(mint: string) {
   // Swap
   $('trade-graduated').hidden = !l.migrated || l.sample;
   $('trade-sample').hidden = !l.sample;
-  $<HTMLAnchorElement>('graduated-explorer').href = fresh?.pool?.amm ? `https://solscan.io/account/${encodeURIComponent(fresh.pool.amm.pool)}?cluster=devnet` : `https://solscan.io/token/${encodeURIComponent(l.mint)}?cluster=devnet`;
+  $<HTMLAnchorElement>('graduated-explorer').href = fresh?.pool?.amm ? `${solscan('account', fresh.pool.amm.pool)}` : `${solscan('token', l.mint)}`;
   // Live refreshes re-render the page; keep any quote or trade message the user is reading.
-  if (tokenChanged) $('trade-status').textContent = l.sample ? '' : l.migrated ? 'Graduated: quotes and swaps use the locked Meteora DAMM v2 pool. Trades are public on devnet.' : 'Trades are public on devnet. Check the minimum before you sign.';
+  if (tokenChanged) $('trade-status').textContent = l.sample ? '' : l.migrated ? 'Graduated: quotes and swaps use the locked Meteora DAMM v2 pool. Trades are public onchain.' : 'Trades are public onchain. Check the minimum before you sign.';
   renderSwapEstimate();
 }
 
@@ -633,7 +634,7 @@ function renderPortfolio() {
     const value = qty * (spotMcap(l) / SUPPLY);
     return `<tr><td><a href="#/token/${encodeURIComponent(l.mint)}"><b>${escapeHtml(l.symbol)}</b></a> <span class="faint">${escapeHtml(l.name)}</span></td><td>${amount(qty)}</td><td>${money(value)}</td><td>${money(spotMcap(l))}</td><td>${l.migrated ? 'Graduated' : `${Math.round(l.progress * 100)}%`}</td></tr>`;
   }).join('');
-  $('port-holdings-status').textContent = !owner ? 'Connect a wallet to see the Noxmint tokens it holds.' : !data ? 'Reading devnet…' : held.length ? 'Public balances. Move any of them into your private balance below the wallet cards.' : 'This wallet holds no Noxmint tokens publicly.';
+  $('port-holdings-status').textContent = !owner ? 'Connect a wallet to see the Noxmint tokens it holds.' : !data ? `Reading ${NET}…` : held.length ? 'Public balances. Move any of them into your private balance below the wallet cards.' : 'This wallet holds no Noxmint tokens publicly.';
   $('port-holdings-note').textContent = data ? `Updated ${ago(data.at)}` : '';
 
   // Creator fees
@@ -641,7 +642,7 @@ function renderPortfolio() {
     const f = data.fees[l.pool];
     return `<tr><td><a href="#/token/${encodeURIComponent(l.mint)}"><b>${escapeHtml(l.symbol)}</b></a></td><td>${f ? `${fmt(f.unclaimedSol, 4)} SOL` : '—'}</td><td class="faint">${f ? `${fmt(f.claimedSol, 4)} SOL` : '—'}</td><td style="text-align:right"><button type="button" class="button button-quiet button-small" data-claim="${l.pool}" ${!f || f.unclaimedSol <= 0 ? 'disabled' : ''}>Claim</button></td></tr>`;
   }).join('') : '';
-  $('port-fees-status').textContent = !owner ? 'Connect the wallet you launched with.' : !data ? 'Reading devnet…' : mine.length ? 'Claims are sent to the launching wallet as SOL.' : 'This wallet has not launched a token, so it has no creator fees.';
+  $('port-fees-status').textContent = !owner ? 'Connect the wallet you launched with.' : !data ? `Reading ${NET}…` : mine.length ? 'Claims are sent to the launching wallet as SOL.' : 'This wallet has not launched a token, so it has no creator fees.';
 }
 
 $('port-fees').addEventListener('click', async (event) => {
@@ -658,7 +659,7 @@ $('port-fees').addEventListener('click', async (event) => {
     const { claimCreatorFees } = await import('./chain');
     const result = await claimCreatorFees({ publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof claimCreatorFees>[0], rpcUrl, button.dataset.claim!);
     toast(`<span class="radar"></span><span>Claimed ${fmt(result.sol, 4)} SOL in creator fees</span>`);
-    status.innerHTML = `Claimed. <a href="https://solscan.io/tx/${encodeURIComponent(result.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>`;
+    status.innerHTML = `Claimed. <a href="${solscan('tx', result.signature)}" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>`;
     portfolio = null;
     renderPortfolio();
   } catch (error) {
@@ -682,9 +683,9 @@ function renderRows() {
   rows('home-rows', steps);
   rows('how-rows', steps.map(([t, x, b]) => [t, x, b.cloneNode(true) as HTMLElement]));
   rows('status-rows', [
-    ['Product and market', 'Launch flow, market, token pages and the devnet index are live.', badge('built', 'Built')],
-    ['Meteora devnet integration', 'Launch, trades, fee claims and graduation verified on devnet. Browser-wallet tests remain.', badge('curve', 'Wallet tests left', 0.8)],
-    ['Private holding', 'Create a private balance, move SOL or launch tokens in, send privately and move out. Tested on devnet; browser wallets must sign Solana version 1 transactions.', badge('built', 'Live on devnet')],
+    ['Product and market', 'Launch flow, market, token pages, graduated trading and fee claims are live.', badge('built', 'Built')],
+    IS_MAINNET ? ['Meteora integration', 'Launch, trades, graduation and fee claims run on Meteora DBC and DAMM v2 on mainnet.', badge('built', 'Live')] : ['Meteora devnet integration', 'Launch, trades, fee claims and graduation verified on devnet. Browser-wallet tests remain.', badge('curve', 'Wallet tests left', 0.8)],
+    ['Private holding', `Create a private balance, move SOL or launch tokens in, send privately and move out. ${IS_MAINNET ? 'Beta on mainnet' : 'Tested on devnet'}; browser wallets must sign Solana version 1 transactions.`, badge('built', IS_MAINNET ? 'Beta' : 'Live on devnet')],
     ['Mainnet', 'After end-to-end tests, dependency fixes and an independent security review.', badge('gated', 'Gated')],
   ]);
 }
@@ -819,14 +820,14 @@ tradeButton.addEventListener('click', async () => {
     tradeStatus.textContent = 'Rechecking the quote. Your wallet will show the swap.';
     const signedWallet = { publicKey: wallet.publicKey, signTransaction: provider.signTransaction.bind(provider) } as Parameters<typeof executeDevnetTrade>[0];
     const signature = await executeDevnetTrade(signedWallet, rpcUrl, quote);
-    tradeStatus.textContent = `Swap confirmed on devnet: ${signature}`;
-    toast(`<span class="radar"></span><span>Swap confirmed on devnet</span>`);
-    if (selected) { void refreshLive(selected.mint); if (quote.side === 'buy') tradeStatus.innerHTML = `Swap confirmed on devnet. <a href="#/portfolio">Hold it privately in your Privacy Rings balance ↗</a>`; }
+    tradeStatus.textContent = `Swap confirmed: ${signature}`;
+    toast(`<span class="radar"></span><span>Swap confirmed</span>`);
+    if (selected) { void refreshLive(selected.mint); if (quote.side === 'buy') tradeStatus.innerHTML = `Swap confirmed. <a href="#/portfolio">Hold it privately in your Privacy Rings balance ↗</a>`; }
     clearTradeQuote();
     if (configs) await loadMarket(configs);
   } catch (error) {
     clearTradeQuote();
-    tradeStatus.textContent = error instanceof Error ? error.message : 'Devnet swap failed.';
+    tradeStatus.textContent = error instanceof Error ? error.message : 'Swap failed.';
   } finally { quoteButton.disabled = false; }
 });
 
@@ -886,15 +887,15 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((tab) => tab.
 
 async function loadConfigs() {
   try {
-    const response = await fetch('/devnet-configs.json', { cache: 'no-store' });
+    const response = await fetch(`/${NETWORK}-configs.json`, { cache: 'no-store' });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('No configs');
     const data = await response.json() as ConfigFile;
-    if (data.network !== 'devnet' || data.creatorFeeShare !== 80 || !['2', '3', '4'].every((fee) => typeof data.configs?.[fee] === 'string')) throw new Error('Bad configs');
+    if (data.network !== NETWORK || data.creatorFeeShare !== 80 || !['2', '3', '4'].every((fee) => typeof data.configs?.[fee] === 'string')) throw new Error('Bad configs');
     configs = data;
     $<HTMLButtonElement>('deploy-button').disabled = false;
-    $('deploy-status').textContent = 'Devnet configs verified. Connect a wallet when you are ready.';
+    $('deploy-status').textContent = `${NET_LABEL} configs verified. Connect a wallet when you are ready.`;
     // Static snapshot paints the market at once; the live index and chain upgrade it.
-    await Promise.all([loadIndex(true, '/devnet-index.json'), loadIndex(true), loadMarket(data)]);
+    await Promise.all([loadIndex(true, `/${NETWORK}-index.json`), loadIndex(true), loadMarket(data)]);
   } catch {
     marketState = 'error';
     render();
@@ -918,7 +919,7 @@ async function loadIndex(first = false, url = '/api/index') {
     const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return;
     const snapshot = await response.json() as { network: string; indexedAt: string; market?: ChainPool[]; pools: IndexedPool[] };
-    if (snapshot.network !== 'devnet' || !Array.isArray(snapshot.pools) || !Number.isFinite(Date.parse(snapshot.indexedAt))) return;
+    if (snapshot.network !== NETWORK || !Array.isArray(snapshot.pools) || !Number.isFinite(Date.parse(snapshot.indexedAt))) return;
     // Never replace a newer snapshot with an older one.
     if (indexedAt && Date.parse(snapshot.indexedAt) < Date.parse(indexedAt)) return;
     indexedAt = snapshot.indexedAt;
@@ -977,7 +978,7 @@ async function hostMetadata(provider: { signMessage?: (message: Uint8Array, disp
   const telegram = $<HTMLInputElement>('token-telegram').value.trim();
   const details = { name, symbol, description, website, twitter, telegram, imageHash };
   const timestamp = Date.now();
-  const message = `Noxmint devnet metadata\n${timestamp}\n${await hash(JSON.stringify(details))}`;
+  const message = `Noxmint token metadata\n${timestamp}\n${await hash(JSON.stringify(details))}`;
   const signed = await provider.signMessage(new TextEncoder().encode(message), 'utf8');
   const signature = signed instanceof Uint8Array ? signed : signed.signature;
   if (!(signature instanceof Uint8Array) || signature.length !== 64) throw new Error('Wallet returned an invalid message signature.');
@@ -1003,7 +1004,7 @@ $('deploy-button').addEventListener('click', async () => {
   if (!name || !/^[A-Z0-9]{1,10}$/.test(symbol) || !description || ![2, 3, 4].includes(feeValue)) { status.textContent = 'Fill in a name, ticker, description and fee first.'; return; }
   const w = window as Window & { solana?: unknown; phantom?: { solana?: unknown } };
   const provider = (w.phantom?.solana || w.solana) as { connect?: () => Promise<unknown>; signTransaction?: (tx: unknown) => Promise<unknown>; signMessage?: (message: Uint8Array, display?: string) => Promise<Uint8Array | { signature: Uint8Array }> } | undefined;
-  if (!provider?.connect || !provider.signTransaction) { status.textContent = 'You need a Solana wallet extension set to devnet.'; return; }
+  if (!provider?.connect || !provider.signTransaction) { status.textContent = IS_MAINNET ? 'You need a Solana wallet extension.' : 'You need a Solana wallet extension set to devnet.'; return; }
   button.disabled = true;
   try {
     const wallet = await provider.connect() as { publicKey: import('@solana/web3.js').PublicKey };
@@ -1018,12 +1019,12 @@ $('deploy-button').addEventListener('click', async () => {
     if (!Number.isFinite(firstBuySol) || firstBuySol < 0) throw new Error('Enter a valid first buy in SOL, or leave it empty.');
     status.textContent = firstBuySol > 0 ? `Your wallet will show the launch transaction with your ${firstBuySol} SOL first buy.` : 'Your wallet will show the launch transaction.';
     const result = await launchOnDevnet(signedWallet, { name, symbol, metadataUri, fee, configAddress: configs.configs[String(fee)], firstBuySol }, rpcUrl);
-    status.textContent = `Launched on devnet. Mint ${result.mint}`;
-    toast(`<span class="radar"></span><span><b>$${escapeHtml(symbol)}</b> is live on devnet</span>`, 8000);
+    status.textContent = `Launched. Mint ${result.mint}`;
+    toast(`<span class="radar"></span><span><b>${escapeHtml(symbol)}</b> is live${IS_MAINNET ? '' : ' on devnet'}</span>`, 8000);
     await loadMarket(configs);
     location.hash = `#/token/${encodeURIComponent(result.mint)}`;
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : 'Devnet launch failed.';
+    status.textContent = error instanceof Error ? error.message : 'Launch failed.';
   } finally { button.disabled = false; }
 });
 
@@ -1071,7 +1072,7 @@ function renderFees() {
   ].join('') || '<tr><td colspan="5" class="faint">No Noxmint pools under configs this wallet claims for.</td></tr>';
   const claimable = curve.some((c) => c.sol > 0) || lp.some((p) => p.sol > 0 || p.tokens > 0);
   $<HTMLButtonElement>('fees-claim-all').disabled = !isClaimer || !claimable;
-  $('fees-status').textContent = `Read from devnet ${ago(feeScan.at)}.${!isClaimer ? ' Connect the fee claimer wallet to claim.' : claimable ? ' Claim all asks your wallet to sign one transaction per pool or position.' : ' Nothing to claim right now.'}`;
+  $('fees-status').textContent = `Read from ${NET} ${ago(feeScan.at)}.${!isClaimer ? ' Connect the fee claimer wallet to claim.' : claimable ? ' Claim all asks your wallet to sign one transaction per pool or position.' : ' Nothing to claim right now.'}`;
 }
 
 $('fees-refresh').addEventListener('click', () => { feeScan = null; renderFees(); });
@@ -1250,7 +1251,7 @@ function renderPrivate() {
   $('priv-activity').innerHTML = rows.length ? rows.map((r) => {
     const i = assetInfo(r.mint);
     const dir = r.kind === 'privateTransfer' ? (r.direction === 'inbound' ? ' received' : r.direction === 'outbound' ? ' sent' : ' to yourself') : '';
-    return `<div class="priv-row"><span>${kinds[r.kind] || r.kind}${dir}</span><b>${fromUnits(r.amount, i.decimals)} ${escapeHtml(i.symbol)}</b><a class="mono faint" href="https://solscan.io/tx/${encodeURIComponent(r.signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">${short(r.signature)} ↗</a></div>`;
+    return `<div class="priv-row"><span>${kinds[r.kind] || r.kind}${dir}</span><b>${fromUnits(r.amount, i.decimals)} ${escapeHtml(i.symbol)}</b><a class="mono faint" href="${solscan('tx', r.signature)}" target="_blank" rel="noopener noreferrer">${short(r.signature)} ↗</a></div>`;
   }).join('') : '<p class="faint" style="margin: 0; font-size: 13px">No private activity yet.</p>';
 }
 
@@ -1318,7 +1319,7 @@ $('priv-register-button').addEventListener('click', async () => {
   try {
     const signature = await priv.register();
     toast('<span class="radar"></span><span>Private balance created</span>');
-    $('priv-status').innerHTML = signature ? `Created. <a href="https://solscan.io/tx/${encodeURIComponent(signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>` : 'This wallet was already registered.';
+    $('priv-status').innerHTML = signature ? `Created. <a href="${solscan('tx', signature)}" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>` : 'This wallet was already registered.';
   } catch (error) {
     $('priv-status').textContent = error instanceof Error ? error.message : 'Registration failed.';
   } finally { privBusy = false; button.disabled = false; renderPrivate(); }
@@ -1348,7 +1349,7 @@ $('priv-submit').addEventListener('click', async () => {
     await loadPublicHoldings(priv.owner);
     $<HTMLInputElement>('priv-amount').value = '';
     toast(`<span class="radar"></span><span>${{ deposit: 'Moved into', send: 'Sent from', withdraw: 'Moved out of' }[action]} your private balance</span>`);
-    status.innerHTML = `Confirmed on devnet. <a href="https://solscan.io/tx/${encodeURIComponent(signature)}?cluster=devnet" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>`;
+    status.innerHTML = `Confirmed on devnet. <a href="${solscan('tx', signature)}" target="_blank" rel="noopener noreferrer">View on Solscan ↗</a>`;
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The private transaction failed.';
     status.textContent = /RECIPIENT_NOT_REGISTERED/.test(message) ? 'That wallet has no private balance yet, so it cannot receive a private transfer. Use Move out to send to a public address.' : message;
@@ -1356,6 +1357,8 @@ $('priv-submit').addEventListener('click', async () => {
 });
 
 // ---------- Boot ----------
+
+applyNetworkText();
 
 document.querySelectorAll<HTMLCanvasElement>('canvas[data-hero]').forEach((canvas) => {
   const scene = canvas.dataset.hero;

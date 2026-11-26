@@ -110,7 +110,7 @@ export async function findGraduatedPool(connection: Connection, mint: PublicKey)
   const pools = (await cp.fetchPoolStatesByTokenMint(mint))
     .filter((p) => (p.account.tokenAMint.equals(mint) && p.account.tokenBMint.equals(WSOL)) || (p.account.tokenBMint.equals(mint) && p.account.tokenAMint.equals(WSOL)))
     .sort((a, b) => (b.account.liquidity.gt(a.account.liquidity) ? 1 : -1));
-  if (!pools.length) throw new Error('The graduated pool for this token was not found on devnet.');
+  if (!pools.length) throw new Error('The graduated pool for this token was not found.');
   return { cp, pool: pools[0].publicKey, state: pools[0].account };
 }
 

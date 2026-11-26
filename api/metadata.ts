@@ -30,7 +30,7 @@ async function handler(request: Request): Promise<Response> {
     const imageHash = digest(bytes);
     const details = { name, symbol, description, website, twitter, telegram, imageHash };
     const contentHash = digest(JSON.stringify(details));
-    const message = `Noxmint devnet metadata\n${timestamp}\n${contentHash}`;
+    const message = `Noxmint token metadata\n${timestamp}\n${contentHash}`;
     const publicKey = new PublicKey(wallet);
     const der = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), publicKey.toBuffer()]);
     const signature = Buffer.from(value('signature'), 'base64');

@@ -39,7 +39,7 @@ export function configSets(sets: ConfigSets) {
     { configs: sets.legacyConfigs || {}, creatorFeeShare: 30 as CreatorFeeShare, curve: 'small' as CurveId },
   ];
 }
-const DEVNET_GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+import { GENESIS_HASH, NET } from './network';
 const TOKEN_METADATA_PROGRAM = new PublicKey('metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s');
 
 function readTokenIdentity(account: AccountInfo<Buffer> | null, mint: PublicKey) {
@@ -63,10 +63,10 @@ function readTokenIdentity(account: AccountInfo<Buffer> | null, mint: PublicKey)
 
 export async function devnetConnection(rpcUrl: string) {
   const url = new URL(rpcUrl);
-  if (url.protocol !== 'https:') throw new Error('A secure Solana devnet RPC URL is required.');
+  if (url.protocol !== 'https:') throw new Error('A secure Solana RPC URL is required.');
   const connection = new Connection(rpcUrl, 'confirmed');
-  if (await connection.getGenesisHash() !== DEVNET_GENESIS_HASH) {
-    throw new Error('The selected RPC is not connected to Solana devnet.');
+  if (await connection.getGenesisHash() !== GENESIS_HASH) {
+    throw new Error(`The selected RPC is not connected to Solana ${NET === 'devnet' ? 'devnet' : 'mainnet'}.`);
   }
   return connection;
 }
