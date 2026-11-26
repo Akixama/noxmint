@@ -317,7 +317,7 @@ async function renderChart(l: Launch) {
     ? '<strong>Waiting for the index</strong><span>Candles appear once the devnet index picks this pool up.</span>'
     : '<strong>No trades yet</strong><span>The chart starts with the first buy.</span>';
   const label = chart.TIMEFRAMES.find((t) => t.sec === tf)?.label || '';
-  const bar = ({ '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '1h': '1 hour', '4h': '4 hours' } as Record<string, string>)[label] || label;
+  const bar = ({ '1s': '1 second', '1m': '1 minute', '5m': '5 minutes', '15m': '15 minutes', '1h': '1 hour', '4h': '4 hours' } as Record<string, string>)[label] || label;
   $('chart-caption').textContent = `Each bar is ${bar}${showUsd() ? ` · USD at the mainnet SOL price, $${solUsd!.toFixed(2)}. Devnet SOL has no value` : ''}`;
 }
 

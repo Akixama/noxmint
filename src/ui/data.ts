@@ -139,7 +139,11 @@ function sampleTrades(random: () => number, n: number, raised: number, start: nu
     const jitter = (random() - 0.5) * 0.08;
     let target = i === n - 1 ? raised : raised * (Math.pow(f, shape) + (wiggle + jitter) * (1 - f * 0.8));
     target = Math.max(0, Math.min(i === n - 1 ? Q : Q * 0.99, target));
-    if (Math.abs(target - prev) < Q * 0.0004) target = Math.min(Q * 0.99, prev + Q * (0.0004 + random() * 0.002));
+    if (Math.abs(target - prev) < Q * 0.0004) {
+      // Nudge away from a flat step; at the cap, a small sell instead of a zero-size buy.
+      const step = Q * (0.0004 + random() * 0.002);
+      target = prev + step <= Q * 0.99 ? prev + step : prev - step;
+    }
     const sol = Math.abs(target - prev);
     trades.push({ side: target >= prev ? 'buy' : 'sell', sol, tokens: tokensBetween(prev, target, 'pump'), time: Math.round(times[i]), trader: wallets[Math.floor(Math.pow(random(), 1.6) * wallets.length)], sample: true });
     prev = target;

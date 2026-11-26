@@ -22,6 +22,7 @@ export type ChartStyle = 'candles' | 'line';
 export type ChartOpts = { tf: number; mode: ChartMode; style: ChartStyle; solUsd: number | null; migrated: boolean; curve: CurveId; key: string };
 
 export const TIMEFRAMES = [
+  { label: '1s', sec: 1 },
   { label: '1m', sec: 60 },
   { label: '5m', sec: 300 },
   { label: '15m', sec: 900 },
@@ -29,7 +30,7 @@ export const TIMEFRAMES = [
   { label: '4h', sec: 14_400 },
 ] as const;
 
-const UP = '#f4f2e9';
+const UP = '#5ad19a';
 const DOWN = '#d4574e';
 const AXIS = 'rgba(240, 239, 234, .46)';
 const GRID = 'rgba(240, 239, 234, .04)';
@@ -108,9 +109,9 @@ export function mountPriceChart(host: HTMLElement, legend: HTMLElement): PriceCh
     priceLineColor: 'rgba(244, 242, 233, .5)', priceLineStyle: LineStyle.Dashed, priceFormat,
   });
   const line: ISeriesApi<'Area'> = chart.addSeries(AreaSeries, {
-    lineColor: UP, lineWidth: 2, topColor: 'rgba(244, 242, 233, .18)', bottomColor: 'rgba(244, 242, 233, 0)',
+    lineColor: '#f4f2e9', lineWidth: 2, topColor: 'rgba(244, 242, 233, .18)', bottomColor: 'rgba(244, 242, 233, 0)',
     priceLineColor: 'rgba(244, 242, 233, .5)', priceLineStyle: LineStyle.Dashed, priceFormat, visible: false,
-    crosshairMarkerBackgroundColor: UP, crosshairMarkerBorderColor: '#08080a',
+    crosshairMarkerBackgroundColor: '#f4f2e9', crosshairMarkerBorderColor: '#08080a',
   });
   // Volume gets its own pane under the price, like a trading terminal.
   const volume: ISeriesApi<'Histogram'> = chart.addSeries(HistogramSeries, { priceFormat: { type: 'custom', formatter: (v: number) => v.toFixed(2), minMove: 0.0001 }, lastValueVisible: false, priceLineVisible: false }, 1);
@@ -147,7 +148,7 @@ export function mountPriceChart(host: HTMLElement, legend: HTMLElement): PriceCh
       line.applyOptions({ visible: next.style === 'line' });
       candles.setData(data.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })));
       line.setData(data.map(({ time, close }) => ({ time, value: close })));
-      volume.setData(data.map((c): HistogramData<UTCTimestamp> => ({ time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(244, 242, 233, .22)' : 'rgba(212, 87, 78, .32)' })));
+      volume.setData(data.map((c): HistogramData<UTCTimestamp> => ({ time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(90, 209, 154, .3)' : 'rgba(212, 87, 78, .32)' })));
       if (gradLine) { gradLine.series.removePriceLine(gradLine.line); gradLine = null; }
       if (!next.migrated) {
         const target = (next.mode === 'mcap' ? graduationMcap(next.curve) : graduationMcap(next.curve) / SUPPLY) * rate;
@@ -155,6 +156,7 @@ export function mountPriceChart(host: HTMLElement, legend: HTMLElement): PriceCh
         gradLine = { series, line: series.createPriceLine({ price: target, color: 'rgba(240, 239, 234, .32)', lineStyle: LineStyle.SparseDotted, lineWidth: 1, axisLabelVisible: true, title: 'Graduation' }) };
       }
       // Reset the view only when the token or timeframe changes, not on a data refresh or style switch.
+      chart.timeScale().applyOptions({ secondsVisible: next.tf < 60 });
       const viewKey = `${next.key}:${next.tf}`;
       if (viewKey !== lastKey) {
         lastKey = viewKey;
