@@ -109,9 +109,9 @@ export function mountPriceChart(host: HTMLElement, legend: HTMLElement): PriceCh
     priceLineColor: 'rgba(244, 242, 233, .5)', priceLineStyle: LineStyle.Dashed, priceFormat,
   });
   const line: ISeriesApi<'Area'> = chart.addSeries(AreaSeries, {
-    lineColor: '#f4f2e9', lineWidth: 2, topColor: 'rgba(244, 242, 233, .18)', bottomColor: 'rgba(244, 242, 233, 0)',
+    lineColor: '#5ad19a', lineWidth: 2, topColor: 'rgba(90, 209, 154, .22)', bottomColor: 'rgba(90, 209, 154, 0)',
     priceLineColor: 'rgba(244, 242, 233, .5)', priceLineStyle: LineStyle.Dashed, priceFormat, visible: false,
-    crosshairMarkerBackgroundColor: '#f4f2e9', crosshairMarkerBorderColor: '#08080a',
+    crosshairMarkerBackgroundColor: '#5ad19a', crosshairMarkerBorderColor: '#08080a',
   });
   // Volume gets its own pane under the price, like a trading terminal.
   const volume: ISeriesApi<'Histogram'> = chart.addSeries(HistogramSeries, { priceFormat: { type: 'custom', formatter: (v: number) => v.toFixed(2), minMove: 0.0001 }, lastValueVisible: false, priceLineVisible: false }, 1);

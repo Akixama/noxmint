@@ -190,13 +190,13 @@ export function miniCurve(progress: number, migrated: boolean) {
   const pts = (to: number) => Array.from({ length: 41 }, (_, i) => (i / 40) * to).map((s) => `${X(s).toFixed(1)},${Y(s).toFixed(1)}`).join(' ');
   const mx = X(raised), my = Y(raised), id = `mc${Math.round(progress * 1000)}${migrated ? 'g' : ''}`;
   return `<svg class="lc-curve" viewBox="0 0 ${W} ${H}" aria-hidden="true">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f2e9" stop-opacity=".22"/><stop offset="1" stop-color="#f4f2e9" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ad19a" stop-opacity=".24"/><stop offset="1" stop-color="#5ad19a" stop-opacity="0"/></linearGradient></defs>
     <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="rgba(240,239,234,.1)"/>
     <line x1="${X(10)}" y1="${T - 4}" x2="${X(10)}" y2="${H - B}" stroke="rgba(240,239,234,.18)" stroke-dasharray="2 3"/>
     <polyline points="${pts(10)}" fill="none" stroke="rgba(240,239,234,.2)" stroke-dasharray="2 4"/>
-    ${raised > 0 ? `<polygon points="${X(0)},${H - B} ${pts(raised)} ${mx},${H - B}" fill="url(#${id})"/><polyline points="${pts(raised)}" fill="none" stroke="#f4f2e9" stroke-width="1.6" stroke-linecap="round"/>` : ''}
-    <circle class="lc-dot-halo" cx="${mx}" cy="${my}" r="9" fill="rgba(244,242,233,.12)"/>
-    <circle cx="${mx}" cy="${my}" r="4" fill="#f4f2e9"/>
+    ${raised > 0 ? `<polygon points="${X(0)},${H - B} ${pts(raised)} ${mx},${H - B}" fill="url(#${id})"/><polyline points="${pts(raised)}" fill="none" stroke="#5ad19a" stroke-width="1.6" stroke-linecap="round"/>` : ''}
+    <circle class="lc-dot-halo" cx="${mx}" cy="${my}" r="9" fill="rgba(90,209,154,.16)"/>
+    <circle cx="${mx}" cy="${my}" r="4" fill="#5ad19a"/>
   </svg>`;
 }
 
