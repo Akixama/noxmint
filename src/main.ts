@@ -25,7 +25,11 @@ let configs: ConfigFile | null = null;
 let chainPools: ChainPool[] = [];
 let indexedAt = '';
 let indexedPools = new Map<string, IndexedPool>();
-let samples = sampleLaunches();
+/** On mainnet, two labelled demo launches keep the market from looking empty; they hide once 4 real launches exist. */
+const MAINNET_DEMOS = ['MOTH', 'FERRY'];
+const pickSamples = () => { const all = sampleLaunches(); return IS_MAINNET ? all.filter((l) => MAINNET_DEMOS.includes(l.symbol)) : all; };
+let samples = pickSamples();
+const visibleSamples = () => (IS_MAINNET && chainPools.length >= 4 ? [] : samples);
 let marketState: 'loading' | 'ready' | 'error' = 'loading';
 let marketFilter: 'all' | 'new' | 'live' | 'soon' | 'graduated' | 'watch' = 'all';
 /** Watchlist is a per-browser convenience, so it lives in localStorage. */
@@ -123,7 +127,7 @@ function curveFor(config: string): CurveId {
   return configs && Object.values(configs.configs).includes(config) ? (configs.curve || 'small') : 'small';
 }
 
-function allLaunches() { return [...realLaunches(), ...samples]; }
+function allLaunches() { return [...realLaunches(), ...visibleSamples()]; }
 const findLaunch = (mint: string) => allLaunches().find((l) => l.mint === mint) || null;
 
 // ---------- Rendering helpers ----------
@@ -186,10 +190,10 @@ function sortLaunches(list: Launch[], order: string) {
 }
 
 function renderSampleBanners() {
-  const on = sampleDataOn && samples.length > 0;
+  const on = sampleDataOn && visibleSamples().length > 0;
   document.querySelectorAll<HTMLElement>('[data-sample-banner]').forEach((el) => {
     el.hidden = !on;
-    el.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg><span>Sample data is on. Launches tagged Sample are made up to show how the market looks. They can\'t be traded and never link to the chain.</span>';
+    el.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-dasharray="2 2"/></svg><span>' + (IS_MAINNET ? 'Two demo launches show how the market works. They are tagged Sample, made up and can\'t be traded, and they disappear once real launches arrive.' : 'Sample data is on. Launches tagged Sample are made up to show how the market looks. They can\'t be traded and never link to the chain.') + '</span>';
   });
 }
 
@@ -1388,4 +1392,4 @@ initWallet(rpcUrl);
 renderRows();
 route();
 void loadConfigs();
-setInterval(() => { samples = sampleLaunches(); void loadIndex(); }, 60_000);
+setInterval(() => { samples = pickSamples(); void loadIndex(); }, 60_000);

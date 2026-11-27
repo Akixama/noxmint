@@ -26,7 +26,7 @@ export type Launch = {
 };
 
 /** Sample launches fill the devnet market. Set VITE_SAMPLE_DATA=off for mainnet. */
-export const sampleDataOn = import.meta.env.VITE_NETWORK !== 'mainnet' && (import.meta.env.VITE_SAMPLE_DATA ?? 'on') !== 'off';
+export const sampleDataOn = (import.meta.env.VITE_SAMPLE_DATA ?? 'on') !== 'off';
 
 const seeds: Array<[string, string, string, number]> = [
   ['Lantern Moth', 'MOTH', 'A token for people who build at night and ship by morning.', 0.94],
