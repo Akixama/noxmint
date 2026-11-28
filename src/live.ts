@@ -124,6 +124,41 @@ export async function loadHolders(rpcUrl: string, mint: string, ctx: { baseVault
 }
 
 /** The connected wallet's SOL and token balances, for the swap box and sell percentages. */
+/**
+ * Who first funded each wallet with SOL, the signal bubble maps use to link bundled or insider wallets.
+ * Reads up to 4,000 signatures per wallet; a busier wallet's first funder is out of reach and comes back null.
+ */
+export async function loadFunders(rpcUrl: string, owners: string[]) {
+  const connection = connect(rpcUrl);
+  const firstSig = new Map<string, string>();
+  for (const owner of owners) {
+    try {
+      // Page back up to 4,000 signatures; the last one is the wallet's first transaction.
+      let before: string | undefined;
+      for (let page = 0; page < 4; page++) {
+        const sigs = await connection.getSignaturesForAddress(new PublicKey(owner), { limit: 1000, before }, 'confirmed');
+        if (!sigs.length) break;
+        before = sigs[sigs.length - 1].signature;
+        if (sigs.length < 1000) { firstSig.set(owner, before); break; }
+      }
+    } catch { /* unreadable wallet: no funder */ }
+  }
+  const funders = new Map<string, string | null>(owners.map((o) => [o, null]));
+  const entries = [...firstSig.entries()];
+  for (let i = 0; i < entries.length; i += 5) {
+    const chunk = entries.slice(i, i + 5);
+    const txs = await connection.getParsedTransactions(chunk.map(([, s]) => s), { maxSupportedTransactionVersion: 0, commitment: 'confirmed' }).catch(() => []);
+    txs.forEach((tx, j) => {
+      const owner = chunk[j][0];
+      if (!tx) return;
+      const transfer = tx.transaction.message.instructions.find((ix) => 'parsed' in ix && ix.program === 'system' && ix.parsed?.type === 'transfer' && ix.parsed.info?.destination === owner);
+      const source = transfer && 'parsed' in transfer ? String(transfer.parsed.info.source) : tx.transaction.message.accountKeys[0]?.pubkey.toBase58();
+      funders.set(owner, source && source !== owner ? source : null);
+    });
+  }
+  return funders;
+}
+
 export async function loadWalletBalances(rpcUrl: string, owner: string, mint: string) {
   const connection = connect(rpcUrl);
   const ownerKey = new PublicKey(owner);

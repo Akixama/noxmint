@@ -187,6 +187,7 @@
             <div class="tabs" role="tablist">
               <button type="button" role="tab" class="active" data-tab="trades" aria-selected="true">Trades <span id="tab-trades-count">0</span></button>
               <button type="button" role="tab" data-tab="holders" aria-selected="false">Holders <span id="tab-holders-count"></span></button>
+              <button type="button" role="tab" data-tab="bubbles" aria-selected="false">Bubbles</button>
               <button type="button" role="tab" data-tab="curve" aria-selected="false">Bonding curve</button>
               <button type="button" role="tab" data-tab="rules" aria-selected="false">Launch rules</button>
             </div>
@@ -202,6 +203,18 @@
                 <table class="trade-table holders-table"><thead><tr><th>#</th><th>Holder</th><th>Share</th><th>Amount</th></tr></thead><tbody id="holders-list"></tbody></table>
               </div>
               <p class="status-line" id="holders-status"></p>
+            </div>
+            <div data-tab-panel="bubbles" hidden>
+              <p class="holders-sum" id="bm-sum"></p>
+              <div class="bm-wrap" id="bm"></div>
+              <div class="bm-legend">
+                <span><i class="lg-cluster"></i>Linked wallets (same first funder)</span>
+                <span><i class="lg-solo"></i>Unlinked wallet</span>
+                <span><i class="lg-creator"></i>Creator</span>
+                <span><i class="lg-pool"></i>Curve or pool</span>
+                <span><i class="lg-private"></i>Privacy Rings, encrypted holders</span>
+              </div>
+              <p class="status-line" id="bm-status"></p>
             </div>
             <div data-tab-panel="curve" hidden>
               <svg class="curve-chart" id="curve-chart" viewBox="0 0 640 260" role="img" aria-label="Bonding curve progress"></svg>

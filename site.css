@@ -792,3 +792,19 @@ input, textarea { caret-color: var(--accent); }
 .swap-box:focus-within, .search input:focus, .field input:focus, .field textarea:focus { border-color: var(--accent-line); }
 .dd-list li.active { background: var(--accent-soft); }
 .kicker { color: var(--accent); }
+
+/* ---------- Bubble map ---------- */
+.bm-wrap { margin-top: 8px; border: 1px solid var(--line); border-radius: 16px; background: radial-gradient(ellipse at center, rgba(90, 209, 154, .04), transparent 70%), var(--bg-raise); overflow: hidden; }
+.bm { display: block; width: 100%; height: auto; }
+.bm circle { transition: stroke-width var(--fast) var(--ease); }
+.bm a:hover circle { stroke-width: 3; }
+.bm-pct { font-family: var(--mono); font-size: 12px; fill: var(--text); pointer-events: none; }
+.bm-name { font-size: 10px; fill: var(--text-2); pointer-events: none; }
+.bm-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; font-size: 12px; color: var(--text-3); }
+.bm-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.bm-legend i { width: 12px; height: 12px; border-radius: 50%; }
+.lg-cluster { background: rgba(90, 209, 154, .25); box-shadow: inset 0 0 0 1.5px #5ad19a; }
+.lg-solo { background: rgba(240, 239, 234, .07); box-shadow: inset 0 0 0 1px rgba(240, 239, 234, .3); }
+.lg-creator { box-shadow: inset 0 0 0 2px #5ad19a; }
+.lg-pool { box-shadow: inset 0 0 0 1px rgba(240, 239, 234, .35); border: 1px dashed rgba(240, 239, 234, .35); }
+.lg-private { background: repeating-linear-gradient(135deg, rgba(244, 242, 233, .35) 0 1px, transparent 1px 4px); box-shadow: inset 0 0 0 1px #f4f2e9; }

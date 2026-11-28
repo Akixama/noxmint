@@ -7,6 +7,7 @@ import { SUPPLY, curveBuy, curveMcap, curveSell, fakeAddress, graduationSol, isN
 import type { ChartMode, ChartStyle, PriceChart } from './ui/chart';
 import { connectedWallet, initLaunchForm, initWallet } from './ui/forms';
 import { enhanceSelect } from './ui/select';
+import { bubbleSvg, clusterByFunder, type BubbleKind, type BubbleNode } from './ui/bubbles';
 import { IS_MAINNET, NET, NET_LABEL, NETWORK, applyNetworkText, solscan, type Network } from './network';
 
 // Solana and Meteora SDK modules expect Buffer in browser globals.
@@ -404,6 +405,54 @@ function sampleHolders(l: Launch): Holders {
   return { holders, count, privateAmount: holders.find((h) => h.label === 'private')?.amount ?? 0, ringsVault: '' };
 }
 
+// ---------- Bubble map ----------
+
+/** First-funder reads per mint. They cost a few RPC calls per wallet, so they run once, when the tab opens. */
+const funderCache = new Map<string, Map<string, string | null> | 'loading'>();
+
+/** Sample maps: two seeded clusters so a demo launch shows what a bundled launch looks like. */
+function sampleFunders(l: Launch, owners: string[]) {
+  const random = rng(hashSeed(`funders-${l.mint}`));
+  const map = new Map<string, string | null>();
+  owners.forEach((o, i) => map.set(o, i % 7 === 1 || i % 7 === 4 ? 'fund-a' : i % 9 === 3 || i % 9 === 6 ? 'fund-b' : random() < 0.1 ? 'fund-c' : null));
+  return map;
+}
+
+function renderBubbles(l: Launch) {
+  const panel = document.querySelector<HTMLElement>('[data-tab-panel="bubbles"]');
+  if (!panel || panel.hidden) return;
+  const holders = l.sample ? sampleHolders(l) : live.get(l.mint)?.holders;
+  if (!holders) { $('bm').innerHTML = ''; $('bm-sum').textContent = ''; $('bm-status').textContent = `Reading holders from ${NET}…`; return; }
+  const list = holders.holders.slice(0, 20);
+  const wallets = list.filter((h) => !h.label || h.label === 'creator' || h.label === 'you').map((h) => h.owner);
+  let funders: Map<string, string | null>;
+  if (l.sample) funders = sampleFunders(l, wallets);
+  else {
+    const cached = funderCache.get(l.mint);
+    if (!cached) {
+      funderCache.set(l.mint, 'loading');
+      import('./live').then((m) => m.loadFunders(rpcUrl, wallets)).then((f) => { funderCache.set(l.mint, f); if (selected?.mint === l.mint) renderBubbles(l); }).catch(() => funderCache.delete(l.mint));
+    }
+    funders = cached instanceof Map ? cached : new Map();
+  }
+  const owners = list.map((h) => h.owner);
+  const { cluster, links, clusters } = clusterByFunder(owners, funders);
+  const names: Record<string, string> = { curve: 'Bonding curve', amm: 'Meteora pool', private: 'Privacy Rings', creator: 'Creator', you: 'You' };
+  const nodes: BubbleNode[] = list.map((h, i) => ({
+    id: h.owner, pct: h.pct, kind: (h.label || 'holder') as BubbleKind, cluster: cluster[i],
+    href: l.sample || h.label === 'curve' || h.label === 'amm' || h.label === 'private' ? undefined : solscan('account', h.owner),
+    title: `${h.label ? names[h.label] : short(h.owner)} · ${h.pct.toFixed(2)}% of supply${cluster[i] !== undefined ? ` · cluster ${cluster[i]! + 1}` : ''}${l.sample ? ' · sample' : ''}`,
+  }));
+  $('bm').innerHTML = bubbleSvg(nodes, links);
+  const linkedPct = nodes.filter((n) => n.cluster !== undefined).reduce((s, n) => s + n.pct, 0);
+  const privPct = (holders.privateAmount / SUPPLY) * 100;
+  const tracing = !l.sample && funderCache.get(l.mint) === 'loading';
+  $('bm-sum').innerHTML = tracing ? 'Tracing who funded each top holder…' : (clusters
+    ? `<b>${clusters}</b> cluster${clusters === 1 ? '' : 's'} of linked wallets · together they hold <b>${linkedPct.toFixed(1)}%</b>`
+    : 'No linked wallets among the top 20 holders.') + (privPct > 0 ? ` · <b>${privPct < 0.01 ? '<0.01' : privPct.toFixed(2)}%</b> is held privately in Privacy Rings and can't be mapped` : '');
+  $('bm-status').textContent = l.sample ? 'Sample map. Linked wallets are made up to show what a bundled launch looks like.' : 'Wallets are linked when the same address first funded them with SOL, or one funded the other. Wallets with more than 4,000 transactions are not traced. Click a bubble to open it on Solscan.';
+}
+
 async function refreshLive(mint: string) {
   const l = findLaunch(mint);
   if (!l || l.sample) return;
@@ -536,6 +585,8 @@ function renderToken(mint: string) {
   $('proof-config').textContent = l.sample ? 'Sample' : l.config;
   $('proof-fee').textContent = `${l.fee}% fixed · ${l.creatorFeeShare}% creator / ${100 - l.creatorFeeShare}% Noxmint after Meteora's cut`;
   $('proof-progress').textContent = l.migrated ? 'Reached · migrated to DAMM v2' : `${Math.round(l.progress * 100)}% of the ${graduationSol(l.curve)} SOL threshold`;
+
+  renderBubbles(l);
 
   // Holders
   $('tab-holders-count').textContent = holders?.count != null ? holders.count.toLocaleString('en-US') : '';
@@ -887,6 +938,7 @@ setInterval(loadSolPrice, 60_000);
 document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
   document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((t) => { const on = t === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', String(on)); });
   document.querySelectorAll<HTMLElement>('[data-tab-panel]').forEach((p) => { p.hidden = p.dataset.tabPanel !== tab.dataset.tab; });
+  if (tab.dataset.tab === 'bubbles' && selected) renderBubbles(selected);
 }));
 
 // ---------- Market data ----------
